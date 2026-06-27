@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>素材流水线控制台</title>
+<style>
+:root{--bg:#0f1117;--panel:#1a1d28;--ink:#e4e6ef;--muted:#8b8fa5;--green:#22c55e;--red:#ef4444;--amber:#f59e0b;--blue:#3b82f6;--line:#2a2d3a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:"Segoe UI","Noto Sans SC",sans-serif;padding:20px;min-height:100vh}
+.topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px}
+.topbar h1{font-size:20px;font-weight:800;letter-spacing:-0.5px}
+.topbar nav{display:flex;gap:6px}
+.topbar nav a{color:var(--muted);text-decoration:none;padding:6px 14px;border-radius:6px;font-size:13px;font-weight:600;transition:all 0.15s}
+.topbar nav a:hover,.topbar nav a.active{background:var(--panel);color:var(--ink)}
+.controls{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;margin-bottom:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.btn{padding:9px 20px;border-radius:7px;font-size:13px;font-weight:700;cursor:pointer;transition:all 0.15s;border:2px solid var(--line);background:var(--panel);color:var(--ink);white-space:nowrap}
+.btn.green{background:var(--green);color:#000;border-color:var(--green)}
+.btn.red{background:var(--red);color:#fff;border-color:var(--red);animation:pulse 2s infinite}
+.btn:disabled{opacity:0.4;cursor:not-allowed;animation:none}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.7}}
+.delay-wrap{display:flex;align-items:center;gap:6px;margin-left:4px}
+.delay-wrap .sep{color:var(--muted);font-size:13px}
+.delay-wrap input{width:60px;height:30px;background:var(--bg);border:1px solid var(--line);border-radius:5px;text-align:center;color:var(--ink);font:inherit;font-size:12px;font-weight:700}
+.delay-wrap label{font-size:11px;color:var(--muted);white-space:nowrap}
+.delay-wrap button{font-size:11px;padding:3px 9px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--muted);cursor:pointer}
+.delay-wrap button:hover{border-color:var(--green);color:var(--green)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card .num{font-size:28px;font-weight:800}
+.card .label{font-size:11px;color:var(--muted);margin-top:3px}
+.card.green .num{color:var(--green)}
+.card.red .num{color:var(--red)}
+.card.amber .num{color:var(--amber)}
+.card.blue .num{color:var(--blue)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin-bottom:14px}
+.panel h3{font-size:13px;color:var(--muted);margin-bottom:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px}
+.now-phase{font-size:14px;font-weight:700;color:var(--green);margin-bottom:4px}
+.now-file{font-size:15px;font-weight:700;word-break:break-all}
+.now-prog{font-size:12px;color:var(--muted);margin-top:3px}
+.now-spin{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px;vertical-align:middle;animation:pulse 1s infinite}
+.result-label{font-size:12px;color:var(--muted);margin-bottom:3px}
+.result-text{font-size:14px;line-height:1.5;word-break:break-all}
+.log-box{background:#0d1117;color:#c9d1d9;border-radius:8px;padding:10px 14px;font-family:"Cascadia Code","Consolas",monospace;font-size:10px;line-height:1.45;max-height:240px;overflow-y:auto;white-space:pre-wrap;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <h1>📐 素材流水线</h1>
+  <nav>
+    <a href="/" class="active">📊 控制台</a>
+    <a href="/materials">📂 素材库</a>
+    <a href="/settings">⚙ 设置</a>
+  </nav>
+</div>
+
+<div class="controls">
+  <button class="btn green" id="scanBtn" onclick="doScan()">📂 扫描</button>
+  <button class="btn green" id="toggleBtn" onclick="toggleRun()">▶ 开始</button>
+  <span class="sep">|</span>
+  <div class="delay-wrap">
+    <label for="delayInput">间隔</label>
+    <input id="delayInput" value="2000" type="number" min="0" max="60000" step="500">
+    <label>ms</label>
+    <button onclick="saveDelay()">保存</button>
+  </div>
+</div>
+
+<div class="grid" id="cards"></div>
+
+<div class="panel">
+  <h3>当前过程</h3>
+  <div id="nowBox"><div class="now-phase">⚪ 空闲</div><div class="now-file" style="color:var(--muted)">点击「开始」逐条处理</div></div>
+</div>
+
+<div class="panel">
+  <h3>最近结果</h3>
+  <div class="result-label" id="resultLabel">尚无结果</div>
+  <div class="result-text" id="resultText" style="color:var(--muted)">—</div>
+</div>
+
+<div class="panel">
+  <h3>运行日志</h3>
+  <div class="log-box" id="logs">加载中…</div>
+</div>
+
+<script>
+var isRunning=false,TIMEOUT=15000;
+function fetchTO(url,opts,ms){
+  ms=ms||TIMEOUT;var c=new AbortController(),t=setTimeout(function(){c.abort()},ms);
+  return fetch(url,Object.assign({},opts||{},{signal:c.signal})).then(function(r){clearTimeout(t);return r.ok?r:Promise.reject('HTTP '+r.status)}).catch(function(e){clearTimeout(t);throw e});
+}
+function render(s){
+  isRunning=!!s.running;
+  var done=s.asr_done+s.content_done,total=s.videos||0,pct=total?Math.round(done/total*100):0;
+  document.getElementById('cards').innerHTML=
+    '<div class="card blue"><div class="num">'+s.total+'</div><div class="label">📦 总计</div></div>'+
+    '<div class="card amber"><div class="num">'+(s.stage_new||0)+'</div><div class="label">⏳ 待处理</div></div>'+
+    '<div class="card green"><div class="num">'+s.asr_done+'</div><div class="label">🎙 口播+ASR</div></div>'+
+    '<div class="card green"><div class="num">'+s.content_done+'</div><div class="label">📝 内容完成</div></div>'+
+    '<div class="card red"><div class="num">'+(s.abandoned||0)+'</div><div class="label">🚫 已放弃</div></div>'+
+    '<div class="card green"><div class="num">'+done+'</div><div class="label">✅ 已完成('+pct+'%)</div></div>';
+
+  var nb=document.getElementById('nowBox');
+  if(s.running){
+    var phase=s.current_phase||'处理中',file=s.current_file||'…',p=s.progress,ps=p?(p.index+'/'+p.total):'';
+    nb.innerHTML='<div class="now-phase"><span class="now-spin"></span>🔴 '+phase+'</div><div class="now-file">'+file+'</div>'+(ps?'<div class="now-prog">进度 '+ps+'</div>':'');
+  }else{nb.innerHTML='<div class="now-phase">⚪ 空闲</div><div class="now-file" style="color:var(--muted)">点击「开始」逐条处理</div>';}
+
+  if(s.last_result){document.getElementById('resultLabel').textContent='上一条已出结果：';document.getElementById('resultText').textContent=s.last_result;document.getElementById('resultText').style.color='var(--ink)';}
+  else{document.getElementById('resultLabel').textContent='尚无结果';document.getElementById('resultText').textContent='—';document.getElementById('resultText').style.color='var(--muted)';}
+
+  document.getElementById('delayInput').value=s.delay_ms||2000;
+  var tgl=document.getElementById('toggleBtn'),sc=document.getElementById('scanBtn');
+  if(isRunning){tgl.textContent='⏹ 停止';tgl.className='btn red';sc.disabled=true;}
+  else{tgl.textContent='▶ 开始';tgl.className='btn green';sc.disabled=false;}
+}
+function toggleRun(){if(isRunning){fetchTO('/api/run/stop',{method:'POST'}).catch(function(){})}else{fetchTO('/api/run/process',{method:'POST'}).then(function(r){return r.json()}).then(function(d){if(!d.ok)alert('启动失败：'+(d.error||''))}).catch(function(){alert('请求超时')})}}
+function doScan(){fetchTO('/api/run/scan',{method:'POST'}).then(function(r){return r.json()}).then(function(d){if(!d.ok)alert('扫描失败：'+(d.error||''))}).catch(function(){alert('请求超时')})}
+function saveDelay(){var ms=parseInt(document.getElementById('delayInput').value)||2000;fetchTO('/api/config/delay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({delay_ms:ms})}).catch(function(){})}
+function loadStatus(){fetchTO('/api/status').then(function(r){return r.json()}).then(render).catch(function(){setTimeout(loadStatus,5000)})}
+function updateLogs(){var c=new AbortController(),t=setTimeout(function(){c.abort()},8000);fetch('/api/logs',{signal:c.signal}).then(function(r){clearTimeout(t);return r.json()}).then(function(d){document.getElementById('logs').textContent=(d.logs||[]).join('\n')||'(无日志)'}).catch(function(){clearTimeout(t)})}
+loadStatus();
+var es=new EventSource('/api/events');
+es.addEventListener('status',function(e){try{render(JSON.parse(e.data))}catch(ex){};updateLogs()});
+es.onerror=function(){};
+</script>
+</body>
+</html>

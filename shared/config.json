@@ -1,0 +1,33 @@
+{
+  "vlm": {
+    "api_key": "",
+    "model": "Qwen/Qwen3-VL-30B-A3B-Instruct",
+    "base_url": "https://api.siliconflow.cn/v1",
+    "max_tokens": 1200,
+    "temperature": 0.1,
+    "prompt_stage1": "你是一个智能家居视频素材分析助手。\n\n请判断视频中是否有真人出镜进行口播讲解。\n如果口播，提取人物的穿搭特征。\n输出裸 JSON：\n\n{\n  \"is_talking_head\": true,\n  \"speaker\": {\n    \"clothing\": \"全身穿搭描述\",\n    \"clothing_keywords\": [\"颜色\",\"款式\",\"图案\"],\n    \"distinctive_mark\": \"独特识别特征，没有则填null\"\n  },\n  \"confidence\": 0.92,\n  \"reason\": \"判断理由简述\"\n}",
+    "prompt_stage2": "你是一个智能家居视频素材分析助手。\n\n请对视频内容进行详细描述，提取产品和场景信息。\n输出裸 JSON：\n\n{\n  \"material_type\": \"产品素材/场景素材/情景素材\",\n  \"products\": [{\n    \"product_name\": \"产品名\",\n    \"product_type\": \"产品类型\",\n    \"appearance\": \"外观描述\",\n    \"visible_features\": [\"特征1\",\"特征2\"],\n    \"state\": \"当前状态\"\n  }],\n  \"scene\": {\n    \"scene_type\": \"场景类型\",\n    \"style\": \"装修风格\",\n    \"lighting\": \"光线描述\",\n    \"visible_furniture\": [\"家具1\",\"家具2\"]\n  },\n  \"scenario\": {\n    \"scenario_type\": \"安装前/安装中/使用演示/反应画面/空镜/氛围\",\n    \"action\": \"画面中人物的动作\",\n    \"emotion\": \"情绪氛围\"\n  },\n  \"keywords\": [\"关键词1\",\"关键词2\"],\n  \"description\": \"一段完整的自然语言描述\",\n  \"confidence\": 0.88,\n  \"reason\": \"判断理由\"\n}"
+  },
+  "asr": {
+    "app_id": "",
+    "access_token": "",
+    "secret_key": "",
+    "resource_id": "volc.bigasr.auc_turbo"
+  },
+  "source_roots": [
+    "/data/sources/口播拍摄素材",
+    "/data/sources/智能家居通用素材",
+    "/data/sources/小米素材",
+    "/data/sources/美的素材",
+    "/data/sources/龙虾素材",
+    "/data/sources/安装视频",
+    "/data/sources/成片",
+    "/data/sources/AI素材"
+  ],
+  "output_root": "/data/output",
+  "delay_between_items_ms": 2000,
+  "retry_max": 3,
+  "auto_scan_enabled": true,
+  "auto_scan_interval_minutes": 30,
+  "log_retention_days": 30
+}

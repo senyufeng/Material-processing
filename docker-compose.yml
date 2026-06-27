@@ -1,0 +1,32 @@
+services:
+  web:
+    image: material-web:latest
+    container_name: material-web
+    ports:
+      - "8788:8788"
+    volumes:
+      - ./shared:/shared
+      - /tmp/zfsv3/sata11/3部内容组素材:/data/sources
+      - /tmp/zfsv3/sata11/3部内容组素材/素材库处理结果:/data/output
+    environment:
+      - PIPELINE_OUTPUT=/data/output
+      - SHARED_DIR=/shared
+    restart: unless-stopped
+
+  worker:
+    image: material-worker:latest
+    container_name: material-worker
+    volumes:
+      - ./shared:/shared
+      - /tmp/zfsv3/sata11/3部内容组素材:/data/sources
+      - /tmp/zfsv3/sata11/3部内容组素材/素材库处理结果:/data/output
+    environment:
+      - PIPELINE_OUTPUT=/data/output
+      - SHARED_DIR=/shared
+    command:
+      - python
+      - main.py
+      - daemon
+    restart: always
+    depends_on:
+      - web

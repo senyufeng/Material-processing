@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>素材流流水线 — 流程讲解</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#f5f6f8;font-family:"Segoe UI","Noto Sans SC",sans-serif;display:flex;justify-content:center;padding:40px 20px}
+.page{max-width:900px;width:100%}
+
+h1{font-size:24px;text-align:center;margin-bottom:8px}
+.sub{text-align:center;color:#88909a;font-size:13px;margin-bottom:32px}
+
+.card{background:#fff;border:1px solid #dee2e8;border-radius:10px;padding:20px 24px;margin-bottom:16px}
+.card h2{font-size:16px;margin-bottom:14px}
+
+/* flow */
+.flow{display:flex;align-items:center;justify-content:center;gap:0;flex-wrap:wrap}
+.flow .step{width:110px;height:80px;border:2px solid #dee2e8;border-radius:8px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;font-weight:600;line-height:1.4;padding:8px}
+.flow .step.green{border-color:#059669;color:#059669;background:#f0fdf4}
+.flow .step.blue{border-color:#2563eb;color:#2563eb;background:#eff6ff}
+.flow .step.amber{border-color:#d97706;color:#d97706;background:#fffbeb}
+.flow .arrow{font-size:22px;color:#88909a;margin:0 6px}
+
+/* docker */
+.dockers{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.dockers .box{flex:1;min-width:180px;text-align:center;border:2px solid #dee2e8;border-radius:8px;padding:14px}
+.dockers .box.web{border-color:#059669}
+.dockers .box.worker{border-color:#d97706}
+.dockers .box h3{font-size:14px;margin-bottom:6px}
+.dockers .box p{font-size:11px;color:#88909a;line-height:1.5}
+
+/* tree */
+.tree{font-family:"Cascadia Code","Consolas",monospace;font-size:11px;line-height:1.8;white-space:pre;color:#4b5563}
+
+/* signal */
+.signal{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
+.signal .sig{background:#fff;border:2px solid #dee2e8;border-radius:6px;padding:8px 14px;font-size:12px;font-weight:600}
+.signal .sig.start{border-color:#059669}
+.signal .sig.stop{border-color:#dc2626}
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1>📐 素材流流水线</h1>
+<p class="sub">自动化视频素材分析 · 极空间 NAS Docker 部署</p>
+
+<!-- 处理流程 -->
+<div class="card">
+  <h2>🔄 单条视频处理流程</h2>
+  <div class="flow">
+    <div class="step blue">📹 视频文件<br><span style="font-size:10px;font-weight:400">MP4/MOV</span></div>
+    <div class="arrow">→</div>
+    <div class="step blue">🎞 抽帧<br><span style="font-size:10px;font-weight:400">ffmpeg</span></div>
+    <div class="arrow">→</div>
+    <div class="step blue">🤖 口播判定<br><span style="font-size:10px;font-weight:400">VLM 视觉模型</span></div>
+    <div class="arrow">→</div>
+    <div class="step amber">🔀 分支<br><span style="font-size:10px;font-weight:400">口播? 非口播?</span></div>
+    <div class="arrow">→</div>
+    <div class="step green">📄 出结果<br><span style="font-size:10px;font-weight:400">摘要.md</span></div>
+  </div>
+  <p style="text-align:center;font-size:11px;color:#88909a;margin-top:10px">
+    口播 → ASR语音转写 → 摘要 &nbsp;|&nbsp; 非口播 → VLM内容理解(产品/场景) → 摘要 &nbsp;|&nbsp; 每条 15~30 秒
+  </p>
+</div>
+
+<!-- Docker -->
+<div class="card">
+  <h2>🐳 Docker 双容器部署</h2>
+  <div class="dockers">
+    <div class="box web">
+      <h3>🌐 Web 容器</h3>
+      <p>浏览器控制台<br>端口 8788<br>配置 · 浏览 · 搜索</p>
+    </div>
+    <div class="box worker">
+      <h3>⚙ Worker 容器</h3>
+      <p>流水线引擎<br>逐条处理视频<br>抽帧 · VLM · ASR</p>
+    </div>
+  </div>
+  <div style="text-align:center;margin-top:12px">
+    <p style="font-size:11px;color:#88909a">
+      两个容器共享 NAS 目录 &nbsp;|&nbsp; 通过 stop.signal 文件控制启停<br>
+      Web 点「开始」→ 清除信号 → Worker 开始处理<br>
+      Web 点「停止」→ 创建信号 → Worker 暂停等待
+    </p>
+  </div>
+</div>
+
+<!-- 存储 -->
+<div class="card">
+  <h2>💾 输出结果</h2>
+  <div class="tree">素材库处理结果/
+├── index.json              ← 全局索引 (2515条)
+├── summaries/
+│   └── {file_id}.md        ← 每素材完整摘要
+├── raw/{file_id}/
+│   ├── vlm_stage1.json     ← 口播判定+穿搭
+│   ├── vlm_content.json    ← 产品/场景/关键词
+│   ├── asr.json            ← 语音转写
+│   └── frames/             ← 关键帧图片
+└── AI_README.md            ← AI 使用说明</div>
+</div>
+
+<!-- 使用 -->
+<div class="card">
+  <h2>🖥 使用步骤</h2>
+  <div class="flow">
+    <div class="step green">① 打开浏览器<br><span style="font-size:10px;font-weight:400">nas_ip:8788</span></div>
+    <div class="arrow">→</div>
+    <div class="step green">② 配置密钥<br><span style="font-size:10px;font-weight:400">/settings</span></div>
+    <div class="arrow">→</div>
+    <div class="step green">③ 点扫描<br><span style="font-size:10px;font-weight:400">发现素材</span></div>
+    <div class="arrow">→</div>
+    <div class="step green">④ 点开始<br><span style="font-size:10px;font-weight:400">逐条处理</span></div>
+    <div class="arrow">→</div>
+    <div class="step green">⑤ 查看结果<br><span style="font-size:10px;font-weight:400">浏览/搜索</span></div>
+  </div>
+</div>
+
+</div>
+</body>
+</html>
