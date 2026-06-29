@@ -1,4 +1,4 @@
-# 素材流流水线
+# 素材处理流水线
 
 <h2 align="center"><a href="https://skill.qmzjai.com">曲美智家</a></h2>
 <p align="center">自动化视频素材 AI 分析处理系统</p>
