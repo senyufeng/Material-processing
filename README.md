@@ -1,8 +1,8 @@
 # 素材流流水线
 
-> **曲美智家** · 自动化视频素材 AI 分析处理系统
-
-基于 Docker 双容器部署，运行于极空间 NAS。本项目由曲美智家开发并开源。
+<h2 align="center"><a href="https://skill.qmzjai.com">曲美智家</a></h2>
+<p align="center">自动化视频素材 AI 分析处理系统</p>
+<p align="center">基于 Docker 双容器部署，运行于极空间 NAS。本项目由曲美智家开发并开源。</p>
 
 ## 功能
 
