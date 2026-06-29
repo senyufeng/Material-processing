@@ -19,6 +19,9 @@ docker-compose.override.yml
 .DS_Store
 Thumbs.db
 
+# Secrets (real config with API keys — never commit)
+shared/config.json
+
 # Test / debug
 test_*/
 _kill.ps1
