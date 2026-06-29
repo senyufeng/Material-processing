@@ -1,177 +1,132 @@
-<!doctype html>
-<html lang="zh-CN">
+<!doctype html><html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>设置</title>
+<title>设置 · 素材流流水线</title>
+<link rel="stylesheet" href="/static/common.css">
 <style>
-:root{--bg:#0f1117;--panel:#1a1d28;--ink:#e4e6ef;--muted:#8b8fa5;--green:#22c55e;--red:#ef4444;--line:#2a2d3a}
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--ink);font-family:"Segoe UI","Noto Sans SC",sans-serif;padding:20px;max-width:800px;margin:0 auto}
-.topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px}
-.topbar h1{font-size:20px;font-weight:800}
-.topbar nav{display:flex;gap:6px}
-.topbar nav a{color:var(--muted);text-decoration:none;padding:6px 14px;border-radius:6px;font-size:13px;font-weight:600}
-.topbar nav a:hover,.topbar nav a.active{background:var(--panel);color:var(--ink)}
-.section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin-bottom:14px}
-.section h3{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:12px;font-weight:600}
-.field{display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
-.field label{font-size:12px;color:var(--muted);min-width:100px;flex-shrink:0}
-.field input,.field textarea,.field select{flex:1;min-width:200px;padding:7px 10px;background:var(--bg);border:1px solid var(--line);border-radius:5px;color:var(--ink);font:inherit;font-size:12px}
-.field textarea{height:100px;resize:vertical;font-family:"Cascadia Code","Consolas",monospace;font-size:11px;line-height:1.5}
-.field input:focus,.field textarea:focus{border-color:var(--green);outline:0}
-.section .btn-row{display:flex;gap:8px;margin-top:10px}
-.btn{padding:8px 18px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;transition:all 0.15s;border:2px solid var(--line);background:var(--panel);color:var(--ink)}
-.btn.green{background:var(--green);color:#000;border-color:var(--green)}
-.btn.green:hover{opacity:0.85}
-.toast{position:fixed;top:20px;right:20px;padding:10px 20px;border-radius:8px;font-size:13px;font-weight:600;z-index:100;animation:fadeIn 0.2s ease}
-.toast.ok{background:var(--green);color:#000}
-.toast.err{background:var(--red);color:#fff}
-@keyframes fadeIn{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:translateY(0)}}
-.path-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
-.path-row input{flex:1}
-.path-row button{font-size:11px;padding:3px 8px;border:1px solid var(--red);border-radius:4px;color:var(--red);background:0;cursor:pointer}
-.add-btn{font-size:12px;padding:4px 12px;border:1px dashed var(--muted);border-radius:4px;color:var(--muted);background:0;cursor:pointer;margin-top:4px}
+.setting-grid { display: grid; gap: 14px; }
+.field { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+.field label { font-size: 12px; color: var(--ink-dim); min-width: 105px; flex-shrink: 0; padding-top: 9px; }
+.field .input-wrap { flex: 1; min-width: 220px; }
+.field input, .field textarea, .field select { width: 100%; }
+.field textarea { height: 110px; line-height: 1.55; }
+.path-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.path-row input { flex: 1; }
+.path-row .btn-del { background: none; border: 1px solid var(--red); color: var(--red); padding: 3px 8px; border-radius: var(--rad-sm); cursor: pointer; font-size: 12px; }
+.path-row .btn-del:hover { background: var(--red); color: #fff; }
+.btn-add { background: none; border: 1px dashed var(--ink-dim); color: var(--ink-dim); padding: 5px 14px; border-radius: var(--rad-sm); cursor: pointer; font-size: 12px; margin-top: 4px; }
+.btn-add:hover { border-color: var(--amber); color: var(--amber); }
+.actions { display: flex; gap: 8px; margin-top: 10px; }
 </style>
 </head>
 <body>
-<div class="topbar">
-  <h1>⚙ 设置</h1>
-  <nav>
-    <a href="/">📊 控制台</a>
-    <a href="/materials">📂 素材库</a>
-    <a href="/settings" class="active">⚙ 设置</a>
+<div class="app-shell">
+
+<div class="app-topbar">
+  <h1><span class="logo-dot"></span>设置</h1>
+  <nav class="nav-tabs">
+    <a href="/">控制台</a>
+    <a href="/materials">素材库</a>
+    <a href="/settings" class="active">设置</a>
   </nav>
 </div>
 
-<!-- 素材源目录 -->
-<div class="section">
-  <h3>📂 素材源目录</h3>
+<div class="setting-grid">
+
+<!-- 素材路径 -->
+<div class="panel">
+  <div class="panel-header"><h3>📂 素材源目录</h3></div>
   <div id="sourceRoots"></div>
-  <button class="add-btn" onclick="addSourceRoot()">+ 新增目录</button>
-  <div class="field" style="margin-top:8px">
-    <label>输出目录</label>
-    <input id="outputRoot" placeholder="/data/output">
-  </div>
-  <div class="btn-row"><button class="btn green" onclick="savePaths()">保存</button></div>
+  <button class="btn-add" onclick="addRoot()">+ 新增目录</button>
+  <div class="field mt-12"><label>输出目录</label><div class="input-wrap"><input id="outputRoot"></div></div>
+  <div class="actions"><button class="btn btn-primary btn-sm" onclick="savePaths()">保存</button></div>
 </div>
 
 <!-- 自动扫描 -->
-<div class="section">
-  <h3>🔄 自动扫描</h3>
+<div class="panel">
+  <div class="panel-header"><h3>🔄 自动扫描</h3></div>
   <div class="field">
-    <label>启用</label>
-    <select id="autoScanEnabled"><option value="1">是</option><option value="0">否</option></select>
+    <label>启用</label><div class="input-wrap"><select id="autoScanEnabled"><option value="1">是</option><option value="0">否</option></select></div>
   </div>
   <div class="field">
-    <label>扫描间隔(分钟)</label>
-    <input id="autoScanInterval" type="number" min="5" max="1440" value="30">
+    <label>扫描间隔 (分钟)</label><div class="input-wrap"><input id="autoScanInterval" type="number" min="5" max="1440"></div>
   </div>
-  <div class="btn-row"><button class="btn green" onclick="saveScan()">保存</button></div>
+  <div class="actions"><button class="btn btn-primary btn-sm" onclick="saveScan()">保存</button></div>
 </div>
 
 <!-- VLM -->
-<div class="section">
-  <h3>🤖 VLM 配置</h3>
-  <div class="field"><label>API Key</label><input id="vlmKey" type="password"></div>
-  <div class="field"><label>Model</label><input id="vlmModel"></div>
-  <div class="field"><label>Base URL</label><input id="vlmUrl"></div>
-  <div class="field"><label>Temperature</label><input id="vlmTemp" type="number" step="0.1" min="0" max="2"></div>
-  <div class="field"><label>Max Tokens</label><input id="vlmTokens" type="number" min="100" max="8000"></div>
-  <div class="btn-row"><button class="btn green" onclick="saveVLM()">保存</button></div>
+<div class="panel">
+  <div class="panel-header"><h3>🤖 VLM 配置</h3></div>
+  <div class="field"><label>API Key</label><div class="input-wrap"><input id="vlmKey" type="password"></div></div>
+  <div class="field"><label>Model</label><div class="input-wrap"><input id="vlmModel"></div></div>
+  <div class="field"><label>Base URL</label><div class="input-wrap"><input id="vlmUrl"></div></div>
+  <div class="field"><label>Temperature</label><div class="input-wrap"><input id="vlmTemp" type="number" step="0.1" min="0" max="2"></div></div>
+  <div class="field"><label>Max Tokens</label><div class="input-wrap"><input id="vlmTokens" type="number" min="100" max="8000"></div></div>
+  <div class="actions"><button class="btn btn-primary btn-sm" onclick="saveVLM()">保存</button></div>
 </div>
 
-<!-- Prompts -->
-<div class="section">
-  <h3>📝 提示词</h3>
-  <h4 style="font-size:12px;color:var(--muted);margin-bottom:4px">Stage1 — 口播判定 + 穿搭</h4>
-  <div class="field"><textarea id="prompt1"></textarea></div>
-  <h4 style="font-size:12px;color:var(--muted);margin-bottom:4px;margin-top:10px">Stage2 — 内容理解</h4>
-  <div class="field"><textarea id="prompt2"></textarea></div>
-  <div class="btn-row"><button class="btn green" onclick="savePrompts()">保存</button></div>
+<!-- 提示词 -->
+<div class="panel">
+  <div class="panel-header"><h3>📝 提示词</h3></div>
+  <div class="field"><label>Stage1 口播判定</label><div class="input-wrap"><textarea id="prompt1"></textarea></div></div>
+  <div class="field"><label>Stage2 内容理解</label><div class="input-wrap"><textarea id="prompt2"></textarea></div></div>
+  <div class="actions"><button class="btn btn-primary btn-sm" onclick="savePrompts()">保存</button></div>
 </div>
 
 <!-- ASR -->
-<div class="section">
-  <h3>🎙 ASR 配置</h3>
-  <div class="field"><label>App ID</label><input id="asrAppId"></div>
-  <div class="field"><label>Access Token</label><input id="asrToken" type="password"></div>
-  <div class="field"><label>Secret Key</label><input id="asrSecret" type="password"></div>
-  <div class="field"><label>Resource ID</label><input id="asrResId"></div>
-  <div class="btn-row"><button class="btn green" onclick="saveASR()">保存</button></div>
+<div class="panel">
+  <div class="panel-header"><h3>🎙 ASR 配置</h3></div>
+  <div class="field"><label>App ID</label><div class="input-wrap"><input id="asrAppId"></div></div>
+  <div class="field"><label>Access Token</label><div class="input-wrap"><input id="asrToken" type="password"></div></div>
+  <div class="field"><label>Secret Key</label><div class="input-wrap"><input id="asrSecret" type="password"></div></div>
+  <div class="field"><label>Resource ID</label><div class="input-wrap"><input id="asrResId"></div></div>
+  <div class="actions"><button class="btn btn-primary btn-sm" onclick="saveASR()">保存</button></div>
 </div>
 
-<!-- Processing -->
-<div class="section">
-  <h3>⏱ 处理参数</h3>
-  <div class="field"><label>每条间隔(ms)</label><input id="delayMs" type="number" min="0" max="60000" step="500"></div>
-  <div class="field"><label>重试上限</label><input id="retryMax" type="number" min="1" max="10"></div>
-  <div class="btn-row"><button class="btn green" onclick="saveDelay()">保存</button></div>
+<!-- 处理参数 -->
+<div class="panel">
+  <div class="panel-header"><h3>⏱ 处理参数</h3></div>
+  <div class="field"><label>每条间隔 (ms)</label><div class="input-wrap"><input id="delayMs" type="number" min="0" max="60000" step="500"></div></div>
+  <div class="field"><label>重试上限</label><div class="input-wrap"><input id="retryMax" type="number" min="1" max="10"></div></div>
+  <div class="actions"><button class="btn btn-primary btn-sm" onclick="saveDelay()">保存</button></div>
+</div>
+
+</div>
 </div>
 
 <script>
 function fj(url,opts){return fetch(url,opts||{}).then(function(r){if(!r.ok)throw Error('HTTP '+r.status);return r.json()})}
-function toast(msg,ok){var t=document.createElement('div');t.className='toast '+(ok?'ok':'err');t.textContent=msg;document.body.appendChild(t);setTimeout(function(){t.remove()},2000)}
+function toast(msg,ok){var t=document.createElement('div');t.className='toast '+(ok?'toast-ok':'toast-err');t.textContent=msg;document.body.appendChild(t);setTimeout(function(){t.remove()},2200)}
 
 function loadConfig(){
   fj('/api/config').then(function(c){
     var v=c.vlm||{},a=c.asr||{};
-    document.getElementById('vlmKey').value=v.api_key||'';
-    document.getElementById('vlmModel').value=v.model||'';
-    document.getElementById('vlmUrl').value=v.base_url||'';
-    document.getElementById('vlmTemp').value=v.temperature||0.1;
+    document.getElementById('vlmKey').value=v.api_key||'';document.getElementById('vlmModel').value=v.model||'';
+    document.getElementById('vlmUrl').value=v.base_url||'';document.getElementById('vlmTemp').value=v.temperature||0.1;
     document.getElementById('vlmTokens').value=v.max_tokens||1200;
-    document.getElementById('prompt1').value=v.prompt_stage1||'';
-    document.getElementById('prompt2').value=v.prompt_stage2||'';
-    document.getElementById('asrAppId').value=a.app_id||'';
-    document.getElementById('asrToken').value=a.access_token||'';
-    document.getElementById('asrSecret').value=a.secret_key||'';
-    document.getElementById('asrResId').value=a.resource_id||'';
-    document.getElementById('delayMs').value=c.delay_between_items_ms||2000;
-    document.getElementById('retryMax').value=c.retry_max||3;
+    document.getElementById('prompt1').value=v.prompt_stage1||'';document.getElementById('prompt2').value=v.prompt_stage2||'';
+    document.getElementById('asrAppId').value=a.app_id||'';document.getElementById('asrToken').value=a.access_token||'';
+    document.getElementById('asrSecret').value=a.secret_key||'';document.getElementById('asrResId').value=a.resource_id||'';
+    document.getElementById('delayMs').value=c.delay_between_items_ms||2000;document.getElementById('retryMax').value=c.retry_max||3;
     document.getElementById('outputRoot').value=c.output_root||'';
     document.getElementById('autoScanEnabled').value=c.auto_scan_enabled?'1':'0';
     document.getElementById('autoScanInterval').value=c.auto_scan_interval_minutes||30;
-    renderSourceRoots(c.source_roots||[])
-  }).catch(function(){toast('加载配置失败',false)})
+    renderRoots(c.source_roots||[])
+  })
 }
-
-function renderSourceRoots(roots){
-  var html='';
-  roots.forEach(function(r,i){
-    html+='<div class="path-row"><input value="'+r+'" data-idx="'+i+'" class="srcRoot">';
-    html+='<button onclick="delRoot(this)">✕</button></div>'
-  });
-  document.getElementById('sourceRoots').innerHTML=html
+function renderRoots(roots){
+  var h='';roots.forEach(function(r,i){h+='<div class="path-row"><input value="'+r+'" class="srcRoot" data-idx="'+i+'"><button class="btn-del" onclick="delRoot(this)">✕</button></div>'});
+  document.getElementById('sourceRoots').innerHTML=h
 }
-
-function addSourceRoot(){var container=document.getElementById('sourceRoots');var idx=container.querySelectorAll('.srcRoot').length;var div=document.createElement('div');div.className='path-row';div.innerHTML='<input value="" data-idx="'+idx+'" class="srcRoot"><button onclick="delRoot(this)">✕</button>';container.appendChild(div)}
-
+function addRoot(){var c=document.getElementById('sourceRoots');var d=document.createElement('div');d.className='path-row';d.innerHTML='<input value="" class="srcRoot"><button class="btn-del" onclick="delRoot(this)">✕</button>';c.appendChild(d)}
 function delRoot(el){el.parentElement.remove()}
+function getRoots(){var r=[];document.querySelectorAll('.srcRoot').forEach(function(i){var v=i.value.trim();if(v)r.push(v)});return r}
 
-function getSourceRoots(){var roots=[];document.querySelectorAll('.srcRoot').forEach(function(inp){var v=inp.value.trim();if(v)roots.push(v)});return roots}
-
-function saveVLM(){
-  fj('/api/config/vlm',{method:'PUT',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({api_key:document.getElementById('vlmKey').value,model:document.getElementById('vlmModel').value,base_url:document.getElementById('vlmUrl').value,temperature:parseFloat(document.getElementById('vlmTemp').value)||0.1,max_tokens:parseInt(document.getElementById('vlmTokens').value)||1200})
-  }).then(function(){toast('VLM 已保存',true)}).catch(function(){toast('保存失败',false)})
-}
-
-function savePrompts(){
-  fj('/api/config/vlm',{method:'PUT',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({prompt_stage1:document.getElementById('prompt1').value,prompt_stage2:document.getElementById('prompt2').value})
-  }).then(function(){toast('提示词已保存',true)}).catch(function(){toast('保存失败',false)})
-}
-
-function saveASR(){
-  fj('/api/config/asr',{method:'PUT',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({app_id:document.getElementById('asrAppId').value,access_token:document.getElementById('asrToken').value,secret_key:document.getElementById('asrSecret').value,resource_id:document.getElementById('asrResId').value})
-  }).then(function(){toast('ASR 已保存',true)}).catch(function(){toast('保存失败',false)})
-}
-
-function savePaths(){fj('/api/config/paths',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({source_roots:getSourceRoots(),output_root:document.getElementById('outputRoot').value})}).then(function(){toast('路径已保存',true)}).catch(function(){toast('保存失败',false)})}
-
+function saveVLM(){fj('/api/config/vlm',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({api_key:document.getElementById('vlmKey').value,model:document.getElementById('vlmModel').value,base_url:document.getElementById('vlmUrl').value,temperature:parseFloat(document.getElementById('vlmTemp').value)||0.1,max_tokens:parseInt(document.getElementById('vlmTokens').value)||1200})}).then(function(){toast('VLM 已保存',true)}).catch(function(){toast('保存失败',false)})}
+function savePrompts(){fj('/api/config/vlm',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt_stage1:document.getElementById('prompt1').value,prompt_stage2:document.getElementById('prompt2').value})}).then(function(){toast('提示词已保存',true)}).catch(function(){toast('保存失败',false)})}
+function saveASR(){fj('/api/config/asr',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({app_id:document.getElementById('asrAppId').value,access_token:document.getElementById('asrToken').value,secret_key:document.getElementById('asrSecret').value,resource_id:document.getElementById('asrResId').value})}).then(function(){toast('ASR 已保存',true)}).catch(function(){toast('保存失败',false)})}
+function savePaths(){fj('/api/config/paths',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({source_roots:getRoots(),output_root:document.getElementById('outputRoot').value})}).then(function(){toast('路径已保存',true)}).catch(function(){toast('保存失败',false)})}
 function saveScan(){fj('/api/config/scan',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({auto_scan_enabled:document.getElementById('autoScanEnabled').value==='1',auto_scan_interval_minutes:parseInt(document.getElementById('autoScanInterval').value)||30})}).then(function(){toast('扫描设置已保存',true)}).catch(function(){toast('保存失败',false)})}
-
 function saveDelay(){fj('/api/config/delay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({delay_ms:parseInt(document.getElementById('delayMs').value)||2000})}).then(function(){toast('间隔已保存',true)}).catch(function(){toast('保存失败',false)})}
 
 loadConfig()

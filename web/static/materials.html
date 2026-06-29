@@ -1,159 +1,146 @@
-<!doctype html>
-<html lang="zh-CN">
+<!doctype html><html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>素材库</title>
+<title>素材库 · 素材流流水线</title>
+<link rel="stylesheet" href="/static/common.css">
 <style>
-:root{--bg:#0f1117;--panel:#1a1d28;--ink:#e4e6ef;--muted:#8b8fa5;--green:#22c55e;--red:#ef4444;--amber:#f59e0b;--blue:#3b82f6;--line:#2a2d3a}
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--ink);font-family:"Segoe UI","Noto Sans SC",sans-serif;padding:20px;height:100vh;overflow:hidden;display:flex;flex-direction:column}
-.topbar{display:flex;align-items:center;justify-content:space-between;flex-shrink:0;flex-wrap:wrap;gap:12px}
-.topbar h1{font-size:20px;font-weight:800}
-.topbar nav{display:flex;gap:6px}
-.topbar nav a{color:var(--muted);text-decoration:none;padding:6px 14px;border-radius:6px;font-size:13px;font-weight:600}
-.topbar nav a:hover,.topbar nav a.active{background:var(--panel);color:var(--ink)}
-.search-bar{display:flex;gap:8px;margin:12px 0;flex-shrink:0;align-items:center}
-.search-bar input{flex:1;max-width:400px;padding:8px 12px;background:var(--panel);border:1px solid var(--line);border-radius:6px;color:var(--ink);font:inherit;font-size:13px}
-.search-bar input::placeholder{color:var(--muted)}
-.search-bar button{padding:8px 16px;background:var(--blue);color:#fff;border:0;border-radius:6px;cursor:pointer;font:inherit;font-size:12px;font-weight:600}
-.search-bar select{padding:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:6px;color:var(--ink);font:inherit;font-size:12px}
-.main-layout{display:flex;flex:1;overflow:hidden}
-.tree-panel{width:250px;flex-shrink:0;overflow-y:auto;border-right:1px solid var(--line);padding:10px 0}
-.tree-item{padding:5px 14px;cursor:pointer;font-size:12px;display:flex;align-items:center;gap:6px;white-space:nowrap}
-.tree-item:hover{background:var(--panel)}
-.tree-item.selected{background:var(--blue);color:#fff}
-.tree-arrow{width:16px;text-align:center;font-size:10px;color:var(--muted)}
-.tree-child{margin-left:14px}
-.list-panel{flex:1;overflow-y:auto;padding:8px 16px}
-.file-row{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:6px;cursor:pointer;font-size:13px}
-.file-row:hover{background:var(--panel)}
-.file-row.selected{background:var(--blue);color:#fff}
-.file-row .icon{font-size:15px;width:20px;text-align:center}
-.file-row .name{flex:1;font-weight:600;word-break:break-all}
-.file-row .meta{font-size:11px;color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.file-row .status{font-size:10px;padding:2px 8px;border-radius:99px;font-weight:600;white-space:nowrap}
-.status-done{background:#064e3b;color:#6ee7b7}
-.status-new{background:#1e293b;color:var(--muted)}
-.status-retry{background:#7c2d12;color:#fdba74}
-.status-abandoned{background:#7f1d1d;color:#fca5a5}
-.detail-overlay{position:fixed;top:0;right:0;width:520px;max-width:90vw;height:100vh;background:var(--bg);border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(0,0,0,0.6);z-index:100;overflow-y:auto;padding:24px;animation:slideIn 0.2s ease}
-@keyframes slideIn{from{transform:translateX(100%)}to{transform:translateX(0)}}
-.detail-overlay .close-btn{position:absolute;top:16px;right:16px;background:0;border:0;color:var(--muted);font-size:20px;cursor:pointer}
-.detail-overlay h2{font-size:17px;margin-bottom:16px}
-.detail-overlay h3{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;margin:16px 0 8px;border-top:1px solid var(--line);padding-top:12px}
-.kv{display:flex;gap:8px;margin:3px 0;font-size:13px}
-.kv .key{color:var(--muted);min-width:70px;flex-shrink:0}
-.kv .val{word-break:break-all}
-.transcript{background:var(--panel);border-radius:6px;padding:10px 14px;font-size:13px;line-height:1.6;white-space:pre-wrap}
-.frames-row{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
-.frames-row img{height:120px;border-radius:6px;object-fit:cover;cursor:pointer;border:1px solid var(--line)}
-.frames-row img:hover{border-color:var(--blue)}
-.tag{display:inline-block;padding:2px 8px;background:var(--panel);border-radius:4px;margin:2px;font-size:11px}
-.empty-state{display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:14px}
+.ml-layout { display: flex; gap: 0; height: calc(100vh - 140px); min-height: 520px; }
+.tree-col { width: 248px; flex-shrink: 0; overflow-y: auto; border-right: 1px solid var(--line); padding: 10px 0; background: var(--surface); border-radius: var(--rad) 0 0 var(--rad); }
+.content-col { flex: 1; overflow-y: auto; padding: 12px 18px; background: var(--surface); border-radius: 0 var(--rad) var(--rad) 0; }
+.tree-item { padding: 5px 12px 5px 8px; cursor: pointer; font-size: 12px; display: flex; align-items: center; gap: 5px; white-space: nowrap; border-radius: 4px; margin: 0 8px; transition: var(--trans); }
+.tree-item:hover { background: var(--surface2); }
+.tree-item.selected { background: var(--amber); color: #000; }
+.tree-item .arrow { width: 14px; text-align: center; font-size: 9px; color: var(--ink-dim); flex-shrink: 0; }
+.tree-item .count { font-size: 10px; color: var(--ink-dim); margin-left: auto; }
+.file-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--rad-sm); cursor: pointer; font-size: 12.5px; transition: var(--trans); }
+.file-row:hover { background: var(--surface2); }
+.file-row.selected { background: var(--amber-glow); }
+.file-row .icon { font-size: 15px; width: 20px; text-align: center; flex-shrink: 0; }
+.file-row .name { flex: 1; font-weight: 600; word-break: break-all; }
+.file-row .meta { font-size: 11px; color: var(--ink-dim); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-row .stage { font-size: 10px; padding: 2px 8px; border-radius: 99px; font-weight: 600; white-space: nowrap; }
+.search-bar { display: flex; gap: 8px; margin-bottom: 10px; align-items: center; }
+.search-bar input { flex: 1; max-width: 360px; }
+.search-bar .count { font-size: 11px; color: var(--ink-dim); margin-left: 8px; white-space: nowrap; }
+
+/* detail overlay */
+.overlay { position: fixed; top: 0; right: 0; width: 520px; max-width: 92vw; height: 100vh; background: var(--surface); border-left: 1px solid var(--line); box-shadow: -12px 0 40px rgba(0,0,0,.45); z-index: 100; overflow-y: auto; padding: 28px 24px; animation: slide 0.22s ease; }
+@keyframes slide { from { transform: translateX(100%) } }
+.overlay .close { position: absolute; top: 18px; right: 20px; background: none; border: none; color: var(--ink-dim); font-size: 20px; cursor: pointer; }
+.overlay h2 { font-size: 17px; margin-bottom: 18px; }
+.overlay h3 { font-size: 11px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: .5px; margin: 18px 0 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.overlay .kv { display: flex; gap: 8px; margin: 2px 0; font-size: 12.5px; }
+.overlay .kv .k { color: var(--ink-dim); min-width: 64px; flex-shrink: 0; }
+.overlay .kv .v { word-break: break-all; font-family: var(--mono); font-size: 11px; }
+.overlay .transcript { background: var(--bg); border-radius: var(--rad-sm); padding: 10px 14px; font-size: 12.5px; line-height: 1.65; white-space: pre-wrap; }
+.overlay .frames { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0; }
+.overlay .frames img { height: 110px; border-radius: var(--rad-sm); object-fit: cover; cursor: pointer; border: 1px solid var(--line); transition: var(--trans); }
+.overlay .frames img:hover { border-color: var(--amber); }
+.overlay .tag { display: inline-block; padding: 2px 8px; background: var(--surface2); border-radius: 4px; margin: 2px; font-size: 11px; }
+.overlay .summary { font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
+.overlay .summary strong { color: var(--amber); }
+
+.empty { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--ink-dim); font-size: 13px; }
 </style>
 </head>
 <body>
-<div class="topbar">
-  <h1>📂 素材库</h1>
-  <nav>
-    <a href="/">📊 控制台</a>
-    <a href="/materials" class="active">📂 素材库</a>
-    <a href="/settings">⚙ 设置</a>
+<div class="app-shell" style="padding-bottom:8px">
+
+<div class="app-topbar">
+  <h1><span class="logo-dot"></span>素材库</h1>
+  <nav class="nav-tabs">
+    <a href="/">控制台</a>
+    <a href="/materials" class="active">素材库</a>
+    <a href="/settings">设置</a>
   </nav>
 </div>
 
-<div class="search-bar">
-  <input id="searchInput" placeholder="搜索关键词 / 文件名…" onkeydown="if(event.key==='Enter')doSearch()">
+<div class="search-bar" style="margin-bottom:12px">
+  <input id="searchInput" placeholder="搜索素材…" onkeydown="if(event.key==='Enter')doSearch()">
   <select id="sourceFilter" onchange="doSearch()"><option value="">全部来源</option></select>
   <select id="stageFilter" onchange="doSearch()">
-    <option value="">全部状态</option>
-    <option value="asr_done">口播+ASR完成</option>
-    <option value="content_done">内容完成</option>
-    <option value="new">待处理</option>
-    <option value="abandoned">已放弃</option>
+    <option value="">全部状态</option><option value="asr_done">口播+ASR</option><option value="content_done">内容完成</option><option value="new">待处理</option><option value="abandoned">已放弃</option>
   </select>
-  <button onclick="doSearch()">🔍 搜索</button>
-  <span id="searchCount" style="font-size:11px;color:var(--muted);margin-left:8px"></span>
+  <button class="btn btn-sm" onclick="doSearch()">🔍</button>
+  <span class="count" id="searchCount"></span>
 </div>
 
-<div class="main-layout">
-  <div class="tree-panel" id="treePanel"><div style="padding:14px;color:var(--muted);font-size:12px">文件夹加载中…</div></div>
-  <div class="list-panel" id="listPanel"><div class="empty-state">← 选择文件夹查看素材</div></div>
+<div class="ml-layout">
+  <div class="tree-col" id="treePanel"><div class="empty">加载中…</div></div>
+  <div class="content-col" id="listPanel"><div class="empty">← 选择文件夹</div></div>
+</div>
 </div>
 
 <div id="detailOverlay" style="display:none"></div>
 
 <script>
-var currentPath='';
+var curPath='';
 function fj(url,opts){return fetch(url,opts||{}).then(function(r){if(!r.ok)throw Error('HTTP '+r.status);return r.json()})}
 
 function loadTree(){
   fj('/api/materials/tree').then(function(d){
-    var html='';
-    (d.source_roots||[]).forEach(function(r){html+=_renderNode(r,0)});
-    document.getElementById('treePanel').innerHTML=html;
+    var h='';
+    (d.source_roots||[]).forEach(function(r){h+=_rn(r,0)});
+    document.getElementById('treePanel').innerHTML=h;
     var sf=document.getElementById('sourceFilter');
-    (d.source_roots||[]).forEach(function(r){
-      var o=document.createElement('option');o.value=r.name;o.textContent=r.name;sf.appendChild(o)
-    })
-  }).catch(function(){document.getElementById('treePanel').innerHTML='<div style="padding:14px;color:var(--red);font-size:12px">加载失败</div>'})
+    (d.source_roots||[]).forEach(function(r){var o=document.createElement('option');o.value=r.name;o.textContent=r.name;sf.appendChild(o)});
+  }).catch(function(){document.getElementById('treePanel').innerHTML='<div class="empty">加载失败</div>'})
 }
 
-function _renderNode(node,depth){
-  var pad=depth*14,has=node.children&&node.children.length>0;
-  var id='t_'+node.path.replace(/[^a-zA-Z0-9]/g,'_');
-  var cnt=node.processed_count>0?' ('+node.processed_count+'/'+node.file_count+')':'';
-  var html='<div class="tree-item" id="'+id+'" style="padding-left:'+(pad+14)+'px" onclick="selectFolder(event,\''+node.path.replace(/'/g,"\\'")+'\')">';
-  html+='<span class="tree-arrow">'+(has?'▶':'')+'</span>';
-  html+='<span>📁 '+node.name+'</span>';
-  html+='<span style="font-size:10px;color:var(--muted);margin-left:auto">'+cnt+'</span>';
-  html+='</div>';
+function _rn(n,d){
+  var pad=d*14, has=n.children&&n.children.length>0;
+  var id='t_'+n.path.replace(/[^a-zA-Z0-9]/g,'_');
+  var cnt=n.processed_count>0?' ('+n.processed_count+'/'+n.file_count+')':'';
+  var h='<div class="tree-item" id="'+id+'" style="padding-left:'+(pad+16)+'px" onclick="selFolder(event,\''+n.path.replace(/'/g,"\\'")+'\')">';
+  h+='<span class="arrow">'+(has?'▶':'')+'</span>';
+  h+='<span>📁 '+n.name+'</span>';
+  h+='<span class="count">'+cnt+'</span></div>';
   if(has){
-    html+='<div class="tree-child" id="c_'+id+'" style="display:none">';
-    node.children.forEach(function(c){html+=_renderNode(c,depth+1)});
-    html+='</div>'
+    h+='<div class="tree-child" id="c_'+id+'" style="display:none;margin-left:'+(pad+14)+'px">';
+    n.children.forEach(function(c){h+=_rn(c,d+1)});h+='</div>';
   }
-  return html
+  return h
 }
 
-function selectFolder(e,path){
-  e.stopPropagation();currentPath=path;
+function selFolder(e,path){
+  e.stopPropagation();curPath=path;
   document.querySelectorAll('.tree-item').forEach(function(el){el.classList.remove('selected')});
   e.currentTarget.classList.add('selected');
   var cd=document.getElementById('c_'+e.currentTarget.id);
-  if(cd){var v=cd.style.display!=='none';cd.style.display=v?'none':'block';e.currentTarget.querySelector('.tree-arrow').textContent=v?'▶':'▼'}
+  if(cd){var v=cd.style.display!=='none';cd.style.display=v?'none':'block';e.currentTarget.querySelector('.arrow').textContent=v?'▶':'▼'}
   loadFiles(path)
 }
 
 function loadFiles(path){
   fj('/api/materials/list?path='+encodeURIComponent(path)).then(function(d){
-    var html='';
-    if(!d.files||!d.files.length){html='<div class="empty-state">此目录无素材文件</div>'}
-    else{d.files.forEach(function(f){
-      var icon=f.type==='video'?'🎬':'🖼',sc=f.processed?'status-done':'status-new',st=f.processed?'✅':'⏳';
-      if(f.stage==='abandoned'){sc='status-abandoned';st='🚫'}
-      if(f.error&&!f.processed){sc='status-retry';st='⛔'}
-      var talk=f.is_talking_head?'🎙 ':'',cloth=(f.clothing||{}).description||'';
-      html+='<div class="file-row" onclick="openDetail(\''+f.file_id+'\')">';
-      html+='<span class="icon">'+icon+'</span><span class="name">'+talk+f.filename+'</span>';
-      html+='<span class="meta">'+(cloth?cloth.substring(0,40):f.source_dir||'')+'</span>';
-      html+='<span class="status '+sc+'">'+st+'</span></div>'
-    })}
-    document.getElementById('listPanel').innerHTML=html
-  }).catch(function(){document.getElementById('listPanel').innerHTML='<div class="empty-state">加载失败</div>'})
+    var h='';
+    if(!d.files||!d.files.length){h='<div class="empty">此目录无素材</div>'}
+    else{
+      d.files.forEach(function(f){
+        var icon=f.type==='video'?'🎬':'🖼',sc=f.processed?'badge-done':'badge-new',st=f.processed?'✅':'⏳';
+        if(f.stage==='abandoned'){sc='badge-fail';st='🚫'} if(f.error&&!f.processed){sc='badge-retry';st='⛔'}
+        var talk=f.is_talking_head?'🎙 ':'',cloth=(f.clothing||{}).description||'';
+        h+='<div class="file-row" onclick="openDetail(\''+f.file_id+'\')">';
+        h+='<span class="icon">'+icon+'</span><span class="name">'+talk+f.filename+'</span>';
+        h+='<span class="meta">'+(cloth?cloth.substring(0,40):f.source_dir||'')+'</span>';
+        h+='<span class="stage '+sc+'">'+st+'</span></div>'
+      })
+    }
+    document.getElementById('listPanel').innerHTML=h
+  }).catch(function(){document.getElementById('listPanel').innerHTML='<div class="empty">加载失败</div>'})
 }
 
 function openDetail(fid){
   document.querySelectorAll('.file-row.selected').forEach(function(el){el.classList.remove('selected')});
   if(event&&event.currentTarget)event.currentTarget.classList.add('selected');
   fj('/api/materials/'+fid).then(function(d){
-    var h='<button class="close-btn" onclick="closeDetail()">✕</button>';
+    var h='<button class="close" onclick="closeDetail()">✕</button>';
     h+='<h2>'+(d.is_talking_head?'🎙 ':'')+d.filename+'</h2>';
-    h+='<div class="kv"><span class="key">来源</span><span class="val">'+d.source_dir+'</span></div>';
-    h+='<div class="kv"><span class="key">类型</span><span class="val">'+d.type+'</span></div>';
-    if(d.duration)h+='<div class="kv"><span class="key">时长</span><span class="val">'+d.duration+'s</span></div>';
-    if(d.width)h+='<div class="kv"><span class="key">分辨率</span><span class="val">'+d.width+'X'+d.height+'</span></div>';
-    if(d.error)h+='<div class="kv"><span class="key">错误</span><span class="val" style="color:var(--red)">'+d.error+'</span></div>';
+    h+='<div class="kv"><span class="k">来源</span><span class="v">'+d.source_dir+'</span></div>';
+    h+='<div class="kv"><span class="k">类型</span><span class="v">'+d.type+'</span></div>';
+    if(d.duration)h+='<div class="kv"><span class="k">时长</span><span class="v">'+d.duration+'s</span></div>';
+    if(d.width)h+='<div class="kv"><span class="k">分辨率</span><span class="v">'+d.width+'×'+d.height+'</span></div>';
+    if(d.error)h+='<div class="kv"><span class="k">错误</span><span class="v" style="color:var(--red)">'+d.error+'</span></div>';
     if(d.clothing&&d.clothing.description){
       h+='<h3>👗 穿搭</h3><div>'+d.clothing.description+'</div>';
       if(d.clothing.keywords&&d.clothing.keywords.length)
@@ -162,41 +149,40 @@ function openDetail(fid){
     if(d.asr_transcript){h+='<h3>📝 转写</h3><div class="transcript">'+d.asr_transcript+'</div>'}
     if(d.products&&d.products.length){
       h+='<h3>📦 产品</h3>';
-      d.products.forEach(function(p){h+='<div style="margin-bottom:6px"><strong>'+p.product_name+'</strong><br><span style="color:var(--muted);font-size:12px">'+p.appearance+'</span></div>'})
+      d.products.forEach(function(p){h+='<div style="margin-bottom:4px"><strong>'+p.product_name+'</strong><br><span style="color:var(--ink-dim);font-size:11px">'+p.appearance+'</span></div>'})
     }
     if(d.scene&&d.scene.scene_type)h+='<h3>🏠 场景</h3><div>'+d.scene.scene_type+' / '+d.scene.style+' / '+d.scene.lighting+'</div>';
     if(d.keywords&&d.keywords.length)h+='<h3>🏷 关键词</h3><div>'+d.keywords.map(function(k){return '<span class="tag">'+k+'</span>'}).join('')+'</div>';
-    if(d.description_stage2)h+='<h3>📄 描述</h3><div style="font-size:13px;line-height:1.6">'+d.description_stage2+'</div>';
+    if(d.description_stage2)h+='<h3>📄 描述</h3><div style="font-size:12.5px;line-height:1.6">'+d.description_stage2+'</div>';
     if(d.frames&&d.frames.length){
-      h+='<h3>🖼 关键帧</h3><div class="frames-row">';
-      d.frames.forEach(function(fn){h+='<img src="/api/materials/'+fid+'/frames/'+fn+'" loading="lazy" onclick="window.open(this.src)">'});
-      h+='</div>'
+      h+='<h3>🖼 关键帧</h3><div class="frames">';
+      d.frames.forEach(function(fn){h+='<img src="/api/materials/'+fid+'/frames/'+fn+'" loading="lazy" onclick="window.open(this.src)">'});h+='</div>'
     }
-    if(d.summary){h+='<h3>📋 摘要</h3><div style="font-size:13px;line-height:1.6;white-space:pre-wrap">'+d.summary+'</div>'}
-    document.getElementById('detailOverlay').innerHTML=h;
-    document.getElementById('detailOverlay').style.display='block'
-  }).catch(function(){alert('加载详情失败')})
+    if(d.summary){h+='<h3>📋 摘要</h3><div class="summary">'+d.summary+'</div>'}
+    document.getElementById('detailOverlay').innerHTML=h;document.getElementById('detailOverlay').style.display='block'
+  }).catch(function(){alert('加载失败')})
 }
 
 function closeDetail(){document.getElementById('detailOverlay').style.display='none'}
 
 function doSearch(){
-  var q=document.getElementById('searchInput').value,s=document.getElementById('sourceFilter').value;
-  var st=document.getElementById('stageFilter').value,p=new URLSearchParams();
-  if(q)p.set('q',q);if(s)p.set('source',s);if(st)p.set('stage',st);p.set('page_size','50');
+  var q=document.getElementById('searchInput').value,s=document.getElementById('sourceFilter').value,st=document.getElementById('stageFilter').value;
+  var p=new URLSearchParams();if(q)p.set('q',q);if(s)p.set('source',s);if(st)p.set('stage',st);p.set('page_size','50');
   fj('/api/search?'+p.toString()).then(function(d){
     document.getElementById('searchCount').textContent='共 '+d.total+' 条';
-    var html='';
-    if(!d.results||!d.results.length){html='<div class="empty-state">无匹配结果</div>'}
-    else{d.results.forEach(function(f){
-      var icon=f.type==='video'?'🎬':'🖼',sc=f.processed?'status-done':'status-new',st=f.processed?'✅':'⏳';
-      var talk=f.is_talking_head?'🎙 ':'',cloth=(f.clothing||{}).description||'';
-      html+='<div class="file-row" onclick="openDetail(\''+f.file_id+'\')">';
-      html+='<span class="icon">'+icon+'</span><span class="name">'+talk+f.filename+'</span>';
-      html+='<span class="meta">'+(cloth?cloth.substring(0,40):f.source_dir||'')+'</span>';
-      html+='<span class="status '+sc+'">'+st+'</span></div>'
-    })}
-    document.getElementById('listPanel').innerHTML=html
+    var h='';
+    if(!d.results||!d.results.length){h='<div class="empty">无匹配</div>'}
+    else{
+      d.results.forEach(function(f){
+        var icon=f.type==='video'?'🎬':'🖼',sc=f.processed?'badge-done':'badge-new',st=f.processed?'✅':'⏳';
+        var talk=f.is_talking_head?'🎙 ':'',cloth=(f.clothing||{}).description||'';
+        h+='<div class="file-row" onclick="openDetail(\''+f.file_id+'\')">';
+        h+='<span class="icon">'+icon+'</span><span class="name">'+talk+f.filename+'</span>';
+        h+='<span class="meta">'+(cloth?cloth.substring(0,40):f.source_dir||'')+'</span>';
+        h+='<span class="stage '+sc+'">'+st+'</span></div>'
+      })
+    }
+    document.getElementById('listPanel').innerHTML=h
   }).catch(function(){document.getElementById('searchCount').textContent='搜索失败'})
 }
 
