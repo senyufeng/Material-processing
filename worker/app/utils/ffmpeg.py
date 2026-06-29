@@ -4,7 +4,12 @@ import asyncio, json, math, os
 class SubprocessError(Exception):
     def __init__(self, cmd, rc, stderr):
         self.cmd=cmd; self.rc=rc; self.stderr=stderr
-        super().__init__(f"{cmd} exit {rc}: {stderr[:200]}")
+        # ffmpeg puts the actual error at the END of stderr (after ~2KB library listing)
+        lines = stderr.strip().splitlines()
+        # Take last 8 lines where the error usually is
+        tail_lines = lines[-8:] if len(lines) > 8 else lines
+        tail = "\n".join(tail_lines)
+        super().__init__(f"{cmd} exit {rc}:\n{tail}")
 
 async def run_command(cmd: str, args: list[str], timeout=600) -> tuple[str,str]:
     proc = await asyncio.create_subprocess_exec(cmd,*args,
@@ -40,13 +45,39 @@ async def extract_frames(video: str, out_dir: str, duration: float, cfg: dict) -
     os.makedirs(out_dir,exist_ok=True)
     thr=cfg.get("frame_threshold_sec",5); sm=cfg.get("frame_short_max",5)
     rate=cfg.get("frame_rate_per_sec",1); mx=cfg.get("frame_max_total",30)
-    n=sm if duration<thr else min(math.ceil(duration)*rate,mx)
-    n=max(1,n)
-    pad=0.05; start=duration*pad; end=duration*(1-pad)
-    tss=[duration*0.5] if n==1 else [start+(end-start)/(n-1)*i for i in range(n)]
-    frames=[]
-    for idx,ts in enumerate(tss):
-        fp=os.path.join(out_dir,f"frame_{idx+1:02d}.jpg")
-        await run_command("ffmpeg",["-y","-ss",str(ts),"-i",video,"-frames:v","1","-q:v","3","-vf","scale='min(1280,iw)':-2",fp])
-        frames.append({"index":idx+1,"timestamp":ts,"path":fp})
+
+    # For very short or problematic videos, use output seeking (-ss after -i).
+    # Input seeking (-ss before -i) requires valid keyframe index, which
+    # damaged or very-short files may lack (ffmpeg exit 234).
+    use_output_seek = duration < 2.0
+
+    n = sm if duration < thr else min(math.ceil(duration) * rate, mx)
+    n = max(1, n if not use_output_seek else min(3, n))  # fewer frames for output seek
+
+    frames = []
+    if use_output_seek:
+        # Extract evenly-spaced frames using output seeking (slower but reliable)
+        pad = 0.1
+        start = max(0, duration * pad)
+        end = max(start + 0.1, duration * (1 - pad))
+        step = (end - start) / max(n - 1, 1) if n > 1 else 0
+        tss = [start] if n == 1 else [start + step * i for i in range(n)]
+        for idx, ts in enumerate(tss):
+            fp = os.path.join(out_dir, f"frame_{idx+1:02d}.jpg")
+            # -ss AFTER -i: output seek (no keyframe dependency)
+            await run_command("ffmpeg", ["-y", "-i", video, "-ss", str(ts),
+                "-frames:v", "1", "-q:v", "3",
+                "-vf", "scale='min(1280,iw)':-2", fp])
+            frames.append({"index": idx+1, "timestamp": ts, "path": fp})
+    else:
+        # Standard input seeking for normal videos
+        pad = 0.05; start = duration * pad; end = duration * (1 - pad)
+        tss = [duration * 0.5] if n == 1 else [start + (end - start) / max(n - 1, 1) * i for i in range(n)]
+        for idx, ts in enumerate(tss):
+            fp = os.path.join(out_dir, f"frame_{idx+1:02d}.jpg")
+            await run_command("ffmpeg", ["-y", "-ss", str(ts), "-i", video,
+                "-frames:v", "1", "-q:v", "3",
+                "-vf", "scale='min(1280,iw)':-2", fp])
+            frames.append({"index": idx+1, "timestamp": ts, "path": fp})
+
     return frames

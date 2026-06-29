@@ -13,6 +13,7 @@ from pathlib import Path
 from app.config import load_config
 from app.pipeline.scanner import scan_all
 from app.storage.store import Storage
+from app.utils.ffmpeg import SubprocessError
 from app.pipeline.processors import (
     process_stage1, process_asr, process_stage2,
     generate_summary,
@@ -186,15 +187,23 @@ async def _process_one(r: dict, store: Storage, cfg: dict):
             r["error"] = msg
             if r["retry_count"] >= retry_max:
                 r["stage"] = "abandoned"
-            error(f"FAIL [{r['filename']}] (retry {r['retry_count']}/{retry_max}): {msg}")
+                warn(f"Abandoned [{r['filename']}] after {retry_max} retries")
+            else:
+                error(f"RETRY [{r['filename']}] ({r['retry_count']}/{retry_max}): {msg}")
     except Exception as exc:
-        error(f"FAIL [{r['filename']}]: {exc}")
-        traceback.print_exc()
-        r["error"] = str(exc)
-        r["retry_count"] = r.get("retry_count", 0) + 1
-        if r["retry_count"] >= retry_max:
+        msg = str(exc)
+        r["error"] = msg
+        # ffmpeg/file errors are not transient — skip immediately
+        if isinstance(exc, SubprocessError) and "ffmpeg" in msg:
             r["stage"] = "abandoned"
-            warn(f"Giving up on {r['filename']} after {retry_max} retries")
+            error(f"FFMPEG FAIL [{r['filename']}]: {msg}")
+        else:
+            r["retry_count"] = r.get("retry_count", 0) + 1
+            if r["retry_count"] >= retry_max:
+                r["stage"] = "abandoned"
+                warn(f"Abandoned [{r['filename']}] after {retry_max} retries")
+            else:
+                error(f"RETRY [{r['filename']}] ({r['retry_count']}/{retry_max}): {msg}")
 
 
 async def cmd_status():
