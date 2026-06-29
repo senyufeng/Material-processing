@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN">
+<!doctype html><html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>设置 · 素材流流水线</title>
@@ -6,7 +6,7 @@
 <style>
 .setting-grid { display: grid; gap: 14px; }
 .field { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
-.field label { font-size: 12px; color: var(--ink-dim); min-width: 105px; flex-shrink: 0; padding-top: 9px; }
+.field label { font-size: 12px; color: var(--text-dim); min-width: 105px; flex-shrink: 0; padding-top: 9px; }
 .field .input-wrap { flex: 1; min-width: 220px; }
 .field input, .field textarea, .field select { width: 100%; }
 .field textarea { height: 110px; line-height: 1.55; }
@@ -14,8 +14,8 @@
 .path-row input { flex: 1; }
 .path-row .btn-del { background: none; border: 1px solid var(--red); color: var(--red); padding: 3px 8px; border-radius: var(--rad-sm); cursor: pointer; font-size: 12px; }
 .path-row .btn-del:hover { background: var(--red); color: #fff; }
-.btn-add { background: none; border: 1px dashed var(--ink-dim); color: var(--ink-dim); padding: 5px 14px; border-radius: var(--rad-sm); cursor: pointer; font-size: 12px; margin-top: 4px; }
-.btn-add:hover { border-color: var(--amber); color: var(--amber); }
+.btn-add { background: none; border: 1px dashed var(--text-dim); color: var(--text-dim); padding: 5px 14px; border-radius: var(--rad-sm); cursor: pointer; font-size: 12px; margin-top: 4px; }
+.btn-add:hover { border-color: var(--accent); color: var(--accent); }
 .actions { display: flex; gap: 8px; margin-top: 10px; }
 </style>
 </head>
@@ -24,11 +24,11 @@
 
 <div class="app-topbar">
   <h1><span class="logo-dot"></span>设置</h1>
-  <nav class="nav-tabs">
+  <div style="display:flex;align-items:center"><nav class="nav-tabs">
     <a href="/">控制台</a>
     <a href="/materials">素材库</a>
     <a href="/settings" class="active">设置</a>
-  </nav>
+  </nav><button class="theme-btn" id="themeBtn" onclick="toggleTheme()" title="切换深色/浅色">☀</button></div>
 </div>
 
 <div class="setting-grid">
@@ -95,6 +95,9 @@
 </div>
 
 <script>
+(function(){var t=localStorage.getItem("theme")||"dark";document.documentElement.setAttribute("data-theme",t);document.getElementById("themeBtn").textContent=t==="light"?"☾":"☀"})();
+function toggleTheme(){var e=document.documentElement,c=e.getAttribute("data-theme")==="light"?"dark":"light";e.setAttribute("data-theme",c);localStorage.setItem("theme",c);document.getElementById("themeBtn").textContent=c==="light"?"☾":"☀"}
+
 function fj(url,opts){return fetch(url,opts||{}).then(function(r){if(!r.ok)throw Error('HTTP '+r.status);return r.json()})}
 function toast(msg,ok){var t=document.createElement('div');t.className='toast '+(ok?'toast-ok':'toast-err');t.textContent=msg;document.body.appendChild(t);setTimeout(function(){t.remove()},2200)}
 

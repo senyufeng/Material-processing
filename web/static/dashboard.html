@@ -1,130 +1,74 @@
-<!doctype html><html lang="zh-CN">
+<!doctype html><html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>控制台 · 素材流流水线</title>
 <link rel="stylesheet" href="/static/common.css">
 <style>
-.now-box { min-height: 52px; }
-.now-phase { font-size: 13px; font-weight: 700; color: var(--amber); margin-bottom: 2px; }
-.now-phase .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); margin-right: 6px; vertical-align: middle; }
-.now-phase.idle { color: var(--ink-dim); }
-.now-phase.idle .dot { background: var(--ink-dim); }
-@keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:.35} }
-.now-phase.active .dot { animation: pulse-dot 1.4s infinite; }
-.now-file { font: 600 15px var(--mono); word-break: break-all; margin-bottom: 3px; }
-.now-meta { font-size: 11.5px; color: var(--ink-dim); }
-@keyframes pulse-btn { 0%,100%{opacity:1} 50%{opacity:.6} }
-.btn-danger.active { animation: pulse-btn 1.8s infinite; }
-.result-box { font-size: 13px; line-height: 1.6; word-break: break-all; }
-.control-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.control-bar .sep { color: var(--line2); font-size: 15px; }
-.delay-group { display: flex; align-items: center; gap: 5px; }
-.delay-group input { width: 60px; text-align: center; font-weight: 700; }
-.delay-group label { font-size: 11px; color: var(--ink-dim); }
+.control-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.control-bar .sep{color:var(--border2);font-size:14px}
+.delay-group{display:flex;align-items:center;gap:5px}
+.delay-group input{width:60px;text-align:center;font-weight:600}
+.delay-group label{font-size:11px;color:var(--text-dim)}
+.now-file{font-weight:600;font-size:14px;margin-bottom:2px}
+.now-meta{font-size:12px;color:var(--text-dim)}
 </style>
 </head>
 <body>
 <div class="app-shell">
-
 <div class="app-topbar">
-  <h1><span class="logo-dot"></span>素材流流水线</h1>
-  <nav class="nav-tabs">
-    <a href="/" class="active">控制台</a>
-    <a href="/materials">素材库</a>
-    <a href="/settings">设置</a>
-  </nav>
+  <h1>素材流流水线</h1>
+  <div style="display:flex;align-items:center">
+    <nav class="nav-tabs"><a href="/" class="active">控制台</a><a href="/materials">素材库</a><a href="/settings">设置</a></nav>
+    <button class="theme-btn" id="themeBtn" onclick="toggleTheme()" title="切换深色/浅色">☀</button>
+  </div>
 </div>
-
-<!-- 控制栏 -->
 <div class="panel">
   <div class="control-bar">
-    <button class="btn" id="scanBtn" onclick="doScan()">📂 扫描</button>
-    <button class="btn btn-primary" id="toggleBtn" onclick="toggleRun()">▶ 开始</button>
+    <button class="btn" id="scanBtn" onclick="doScan()">扫描</button>
+    <button class="btn btn-primary" id="toggleBtn" onclick="toggleRun()">开始</button>
     <span class="sep">|</span>
     <div class="delay-group">
-      <label for="delayInput">间隔</label>
-      <input id="delayInput" value="2000" type="number" min="0" max="60000" step="500">
-      <label>ms</label>
+      <label for="delayInput">间隔</label><input id="delayInput" value="2000" type="number" min="0" max="60000" step="500"><label>ms</label>
       <button class="btn btn-sm" onclick="saveDelay()">保存</button>
     </div>
   </div>
 </div>
-
-<!-- 统计卡片 -->
 <div class="stat-grid" id="cards"></div>
-
-<!-- 当前过程 -->
 <div class="panel">
   <div class="panel-header"><h3>当前过程</h3></div>
-  <div class="now-box" id="nowBox">
-    <div class="now-phase idle"><span class="dot"></span>空闲</div>
-    <div class="now-file" style="color:var(--ink-dim)">点击「开始」逐条处理</div>
-  </div>
+  <div id="nowBox"><div class="now-file" style="color:var(--text-dim)">空闲</div></div>
 </div>
-
-<!-- 最近结果 -->
 <div class="panel">
   <div class="panel-header"><h3>最近结果</h3></div>
-  <div id="resultBox" class="result-box" style="color:var(--ink-dim)">尚无结果</div>
+  <div id="resultBox" style="font-size:13px;color:var(--text-dim)">尚无结果</div>
 </div>
-
-<!-- 日志 -->
 <div class="panel">
   <div class="panel-header"><h3>运行日志</h3></div>
   <div class="log-terminal" id="logs">加载中…</div>
 </div>
-
 </div>
-
 <script>
+(function(){var t=localStorage.getItem('theme')||'dark';document.documentElement.setAttribute('data-theme',t);document.getElementById('themeBtn').textContent=t==='light'?'☾':'☀'})();
+function toggleTheme(){var e=document.documentElement,c=e.getAttribute('data-theme')==='light'?'dark':'light';e.setAttribute('data-theme',c);localStorage.setItem('theme',c);document.getElementById('themeBtn').textContent=c==='light'?'☾':'☀'}
 var isRunning=false;
-function fetchTO(url,opts,ms){
-  ms=ms||12000; var c=new AbortController(),t=setTimeout(function(){c.abort()},ms);
-  return fetch(url,Object.assign({},opts||{},{signal:c.signal}))
-    .then(function(r){clearTimeout(t);if(!r.ok)throw Error('HTTP '+r.status);return r})
-    .catch(function(e){clearTimeout(t);throw e})
-}
-
+function fetchTO(url,opts,ms){ms=ms||12000;var c=new AbortController(),t=setTimeout(function(){c.abort()},ms);return fetch(url,Object.assign({},opts||{},{signal:c.signal})).then(function(r){clearTimeout(t);if(!r.ok)throw Error('HTTP '+r.status);return r}).catch(function(e){clearTimeout(t);throw e})}
 function render(s){
-  isRunning=!!s.running;
-  var done=s.asr_done+s.content_done, total=s.videos||0;
-  document.getElementById('cards').innerHTML=
-    '<div class="stat-card"><div class="num">'+s.total+'</div><div class="label">📦 总计</div></div>'+
-    '<div class="stat-card amber"><div class="num">'+(s.stage_new||0)+'</div><div class="label">⏳ 待处理</div></div>'+
-    '<div class="stat-card green"><div class="num">'+s.asr_done+'</div><div class="label">🎙 口播+ASR</div></div>'+
-    '<div class="stat-card green"><div class="num">'+s.content_done+'</div><div class="label">📝 内容完成</div></div>'+
-    '<div class="stat-card red"><div class="num">'+(s.abandoned||0)+'</div><div class="label">🚫 已放弃</div></div>'+
-    '<div class="stat-card green"><div class="num">'+done+'</div><div class="label">✅ 已完成</div></div>';
-
+  isRunning=!!s.running;var done=s.asr_done+s.content_done;
+  document.getElementById('cards').innerHTML='<div class="stat-card"><div class="num">'+(s.total||0)+'</div><div class="label">总计</div></div>'+'<div class="stat-card accent"><div class="num">'+(s.stage_new||0)+'</div><div class="label">待处理</div></div>'+'<div class="stat-card green"><div class="num">'+s.asr_done+'</div><div class="label">口播+ASR</div></div>'+'<div class="stat-card green"><div class="num">'+s.content_done+'</div><div class="label">内容完成</div></div>'+'<div class="stat-card red"><div class="num">'+(s.abandoned||0)+'</div><div class="label">已放弃</div></div>'+'<div class="stat-card green"><div class="num">'+done+'</div><div class="label">已完成</div></div>';
   var nb=document.getElementById('nowBox');
-  if(s.running){
-    var ph=s.current_phase||'处理中', file=s.current_file||'…', p=s.progress, ps=p?p.index+' / '+p.total:'';
-    nb.innerHTML='<div class="now-phase active"><span class="dot"></span>'+ph+'</div><div class="now-file">'+file+'</div>'+(ps?'<div class="now-meta">进度 '+ps+'</div>':'');
-  }else{
-    nb.innerHTML='<div class="now-phase idle"><span class="dot"></span>空闲</div><div class="now-file" style="color:var(--ink-dim)">点击「开始」逐条处理</div>';
-  }
-
-  var rb=document.getElementById('resultBox');
-  if(s.last_result){rb.textContent=s.last_result;rb.style.color='var(--ink)'}
-  else{rb.textContent='尚无结果';rb.style.color='var(--ink-dim)'}
-
+  if(s.running){var ph=s.current_phase||'处理中',file=s.current_file||'',p=s.progress,ps=p?p.index+' / '+p.total:'';nb.innerHTML='<div class="now-file" style="color:var(--accent)">'+ph+'：'+file+'</div>'+(ps?'<div class="now-meta">'+ps+'</div>':'')}
+  else{nb.innerHTML='<div class="now-file" style="color:var(--text-dim)">空闲</div>'}
+  var rb=document.getElementById('resultBox');if(s.last_result){rb.textContent=s.last_result;rb.style.color='var(--text)'}else{rb.textContent='尚无结果';rb.style.color='var(--text-dim)'}
   document.getElementById('delayInput').value=s.delay_ms||2000;
-  var tgl=document.getElementById('toggleBtn'), sc=document.getElementById('scanBtn');
-  if(isRunning){tgl.textContent='⏹ 停止';tgl.className='btn btn-danger active';sc.disabled=true}
-  else{tgl.textContent='▶ 开始';tgl.className='btn btn-primary';sc.disabled=false}
+  var tgl=document.getElementById('toggleBtn'),sc=document.getElementById('scanBtn');
+  if(isRunning){tgl.textContent='停止';tgl.className='btn btn-danger';sc.disabled=true}else{tgl.textContent='开始';tgl.className='btn btn-primary';sc.disabled=false}
 }
-
-function toggleRun(){
-  if(isRunning){fetchTO('/api/run/stop',{method:'POST'}).catch(function(){})}
-  else{fetchTO('/api/run/process',{method:'POST'}).then(function(r){return r.json()}).then(function(d){if(!d.ok)alert('启动失败：'+(d.error||''))}).catch(function(){alert('请求超时')})}
-}
-function doScan(){fetchTO('/api/run/scan',{method:'POST'}).then(function(r){return r.json()}).catch(function(){alert('请求超时')})}
+function toggleRun(){if(isRunning){fetchTO('/api/run/stop',{method:'POST'}).catch(function(){})}else{fetchTO('/api/run/process',{method:'POST'}).then(function(r){return r.json()}).then(function(d){if(!d.ok)alert(d.error||'启动失败')}).catch(function(){alert('请求超时')})}}
+function doScan(){fetchTO('/api/run/scan',{method:'POST'}).then(function(r){return r.json()}).catch(function(){})}
 function saveDelay(){var ms=parseInt(document.getElementById('delayInput').value)||2000;fetchTO('/api/config/delay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({delay_ms:ms})}).catch(function(){})}
 function loadStatus(){fetchTO('/api/status').then(function(r){return r.json()}).then(render).catch(function(){setTimeout(loadStatus,5000)})}
 function updateLogs(){var c=new AbortController(),t=setTimeout(function(){c.abort()},8000);fetch('/api/logs',{signal:c.signal}).then(function(r){clearTimeout(t);return r.json()}).then(function(d){document.getElementById('logs').textContent=(d.logs||[]).join('\n')||'(无日志)'}).catch(function(){clearTimeout(t)})}
-loadStatus();
-var es=new EventSource('/api/events');es.addEventListener('status',function(e){try{render(JSON.parse(e.data))}catch(ex){};updateLogs()});
-es.onerror=function(){};
+loadStatus();var es=new EventSource('/api/events');es.addEventListener('status',function(e){try{render(JSON.parse(e.data))}catch(ex){};updateLogs()});es.onerror=function(){};
 </script>
 </body>
 </html>

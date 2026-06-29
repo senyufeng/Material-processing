@@ -1,46 +1,46 @@
-<!doctype html><html lang="zh-CN">
+<!doctype html><html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>素材库 · 素材流流水线</title>
 <link rel="stylesheet" href="/static/common.css">
 <style>
 .ml-layout { display: flex; gap: 0; height: calc(100vh - 140px); min-height: 520px; }
-.tree-col { width: 248px; flex-shrink: 0; overflow-y: auto; border-right: 1px solid var(--line); padding: 10px 0; background: var(--surface); border-radius: var(--rad) 0 0 var(--rad); }
+.tree-col { width: 248px; flex-shrink: 0; overflow-y: auto; border-right: 1px solid var(--border); padding: 10px 0; background: var(--surface); border-radius: var(--rad) 0 0 var(--rad); }
 .content-col { flex: 1; overflow-y: auto; padding: 12px 18px; background: var(--surface); border-radius: 0 var(--rad) var(--rad) 0; }
 .tree-item { padding: 5px 12px 5px 8px; cursor: pointer; font-size: 12px; display: flex; align-items: center; gap: 5px; white-space: nowrap; border-radius: 4px; margin: 0 8px; transition: var(--trans); }
 .tree-item:hover { background: var(--surface2); }
-.tree-item.selected { background: var(--amber); color: #000; }
-.tree-item .arrow { width: 14px; text-align: center; font-size: 9px; color: var(--ink-dim); flex-shrink: 0; }
-.tree-item .count { font-size: 10px; color: var(--ink-dim); margin-left: auto; }
+.tree-item.selected { background: var(--accent); color: #000; }
+.tree-item .arrow { width: 14px; text-align: center; font-size: 9px; color: var(--text-dim); flex-shrink: 0; }
+.tree-item .count { font-size: 10px; color: var(--text-dim); margin-left: auto; }
 .file-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--rad-sm); cursor: pointer; font-size: 12.5px; transition: var(--trans); }
 .file-row:hover { background: var(--surface2); }
-.file-row.selected { background: var(--amber-glow); }
+.file-row.selected { background: var(--accent-dim); }
 .file-row .icon { font-size: 15px; width: 20px; text-align: center; flex-shrink: 0; }
 .file-row .name { flex: 1; font-weight: 600; word-break: break-all; }
-.file-row .meta { font-size: 11px; color: var(--ink-dim); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-row .meta { font-size: 11px; color: var(--text-dim); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-row .stage { font-size: 10px; padding: 2px 8px; border-radius: 99px; font-weight: 600; white-space: nowrap; }
 .search-bar { display: flex; gap: 8px; margin-bottom: 10px; align-items: center; }
 .search-bar input { flex: 1; max-width: 360px; }
-.search-bar .count { font-size: 11px; color: var(--ink-dim); margin-left: 8px; white-space: nowrap; }
+.search-bar .count { font-size: 11px; color: var(--text-dim); margin-left: 8px; white-space: nowrap; }
 
 /* detail overlay */
-.overlay { position: fixed; top: 0; right: 0; width: 520px; max-width: 92vw; height: 100vh; background: var(--surface); border-left: 1px solid var(--line); box-shadow: -12px 0 40px rgba(0,0,0,.45); z-index: 100; overflow-y: auto; padding: 28px 24px; animation: slide 0.22s ease; }
+.overlay { position: fixed; top: 0; right: 0; width: 520px; max-width: 92vw; height: 100vh; background: var(--surface); border-left: 1px solid var(--border); box-shadow: -12px 0 40px rgba(0,0,0,.45); z-index: 100; overflow-y: auto; padding: 28px 24px; animation: slide 0.22s ease; }
 @keyframes slide { from { transform: translateX(100%) } }
-.overlay .close { position: absolute; top: 18px; right: 20px; background: none; border: none; color: var(--ink-dim); font-size: 20px; cursor: pointer; }
+.overlay .close { position: absolute; top: 18px; right: 20px; background: none; border: none; color: var(--text-dim); font-size: 20px; cursor: pointer; }
 .overlay h2 { font-size: 17px; margin-bottom: 18px; }
-.overlay h3 { font-size: 11px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: .5px; margin: 18px 0 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.overlay h3 { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: .5px; margin: 18px 0 8px; padding-top: 12px; border-top: 1px solid var(--border); }
 .overlay .kv { display: flex; gap: 8px; margin: 2px 0; font-size: 12.5px; }
-.overlay .kv .k { color: var(--ink-dim); min-width: 64px; flex-shrink: 0; }
+.overlay .kv .k { color: var(--text-dim); min-width: 64px; flex-shrink: 0; }
 .overlay .kv .v { word-break: break-all; font-family: var(--mono); font-size: 11px; }
 .overlay .transcript { background: var(--bg); border-radius: var(--rad-sm); padding: 10px 14px; font-size: 12.5px; line-height: 1.65; white-space: pre-wrap; }
 .overlay .frames { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0; }
-.overlay .frames img { height: 110px; border-radius: var(--rad-sm); object-fit: cover; cursor: pointer; border: 1px solid var(--line); transition: var(--trans); }
-.overlay .frames img:hover { border-color: var(--amber); }
+.overlay .frames img { height: 110px; border-radius: var(--rad-sm); object-fit: cover; cursor: pointer; border: 1px solid var(--border); transition: var(--trans); }
+.overlay .frames img:hover { border-color: var(--accent); }
 .overlay .tag { display: inline-block; padding: 2px 8px; background: var(--surface2); border-radius: 4px; margin: 2px; font-size: 11px; }
 .overlay .summary { font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
-.overlay .summary strong { color: var(--amber); }
+.overlay .summary strong { color: var(--accent); }
 
-.empty { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--ink-dim); font-size: 13px; }
+.empty { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text-dim); font-size: 13px; }
 </style>
 </head>
 <body>
@@ -48,11 +48,11 @@
 
 <div class="app-topbar">
   <h1><span class="logo-dot"></span>素材库</h1>
-  <nav class="nav-tabs">
+  <div style="display:flex;align-items:center"><nav class="nav-tabs">
     <a href="/">控制台</a>
     <a href="/materials" class="active">素材库</a>
     <a href="/settings">设置</a>
-  </nav>
+  </nav><button class="theme-btn" id="themeBtn" onclick="toggleTheme()" title="切换深色/浅色">☀</button></div>
 </div>
 
 <div class="search-bar" style="margin-bottom:12px">
@@ -74,6 +74,8 @@
 <div id="detailOverlay" style="display:none"></div>
 
 <script>
+(function(){var t=localStorage.getItem("theme")||"dark";document.documentElement.setAttribute("data-theme",t);document.getElementById("themeBtn").textContent=t==="light"?"☾":"☀"})();
+function toggleTheme(){var e=document.documentElement,c=e.getAttribute("data-theme")==="light"?"dark":"light";e.setAttribute("data-theme",c);localStorage.setItem("theme",c);document.getElementById("themeBtn").textContent=c==="light"?"☾":"☀"}
 var curPath='';
 function fj(url,opts){return fetch(url,opts||{}).then(function(r){if(!r.ok)throw Error('HTTP '+r.status);return r.json()})}
 
@@ -149,7 +151,7 @@ function openDetail(fid){
     if(d.asr_transcript){h+='<h3>📝 转写</h3><div class="transcript">'+d.asr_transcript+'</div>'}
     if(d.products&&d.products.length){
       h+='<h3>📦 产品</h3>';
-      d.products.forEach(function(p){h+='<div style="margin-bottom:4px"><strong>'+p.product_name+'</strong><br><span style="color:var(--ink-dim);font-size:11px">'+p.appearance+'</span></div>'})
+      d.products.forEach(function(p){h+='<div style="margin-bottom:4px"><strong>'+p.product_name+'</strong><br><span style="color:var(--text-dim);font-size:11px">'+p.appearance+'</span></div>'})
     }
     if(d.scene&&d.scene.scene_type)h+='<h3>🏠 场景</h3><div>'+d.scene.scene_type+' / '+d.scene.style+' / '+d.scene.lighting+'</div>';
     if(d.keywords&&d.keywords.length)h+='<h3>🏷 关键词</h3><div>'+d.keywords.map(function(k){return '<span class="tag">'+k+'</span>'}).join('')+'</div>';
