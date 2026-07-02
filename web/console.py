@@ -74,6 +74,15 @@ async def _read_json_thread(path: str) -> dict | None:
     return await loop.run_in_executor(None, _read)
 
 
+def _guess_video_type(path: str) -> str:
+    ext = Path(path).suffix.lower()
+    return {
+        ".mp4": "video/mp4", ".mov": "video/quicktime",
+        ".avi": "video/x-msvideo", ".mkv": "video/x-matroska",
+        ".webm": "video/webm", ".m4v": "video/mp4",
+    }.get(ext, "video/mp4")
+
+
 def _touch(path: Path):
     """Create an empty file atomically."""
     os.makedirs(path.parent, exist_ok=True)
@@ -506,6 +515,18 @@ async def material_frame(file_id: str, frame_name: str):
     return FileResponse(str(fp), media_type="image/jpeg")
 
 
+@app.get("/api/materials/{file_id}/video")
+async def material_video(file_id: str):
+    records = await _read_json_thread(str(OUTPUT_ROOT / "index.json")) or []
+    info = next((r for r in records if r["file_id"] == file_id), None)
+    if not info or info.get("type") != "video":
+        return HTMLResponse("Not found", status_code=404)
+    video_path = info["path"]
+    if not os.path.exists(video_path):
+        return HTMLResponse("File not found", status_code=404)
+    return FileResponse(video_path, media_type=_guess_video_type(video_path))
+
+
 # ═══════════════════════════════════════════════════════════════════════════
 # ── API: search ────────────────────────────────────────────────────────────
 # ═══════════════════════════════════════════════════════════════════════════
@@ -568,14 +589,14 @@ async def search_materials(
 # ═══════════════════════════════════════════════════════════════════════════
 
 @app.get("/")
+async def materials_home():
+    html = await _read_text_thread(str(STATIC_DIR / "materials.html"))
+    return HTMLResponse(html or "<h1>materials.html not found</h1>")
+
+@app.get("/dashboard")
 async def dashboard():
     html = await _read_text_thread(str(STATIC_DIR / "dashboard.html"))
     return HTMLResponse(html or "<h1>dashboard.html not found</h1>")
-
-@app.get("/materials")
-async def materials_page():
-    html = await _read_text_thread(str(STATIC_DIR / "materials.html"))
-    return HTMLResponse(html or "<h1>materials.html not found</h1>")
 
 @app.get("/settings")
 async def settings_page():
