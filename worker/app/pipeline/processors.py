@@ -1,5 +1,5 @@
-"""Pipeline processors — stage1, asr, stage2, summarizer."""
-import asyncio, base64, json, os, traceback
+"""Pipeline processors — stage1, asr, stage2, summarizer, image processor."""
+import asyncio, base64, io, json, os, traceback
 from ..config import load_config
 from ..utils.ffmpeg import get_video_metadata, extract_audio, extract_frames
 from ..utils.log import info, error, warn
@@ -130,6 +130,77 @@ async def process_stage2(record: dict, store) -> dict:
 
     record["stage"] = "content_done"
     info(f"  → Content done: {parsed.get('material_type','?')} | kw: {kw_str[:60]}")
+    return record
+
+
+# ── Image Processor ──────────────────────────────────────────────────────
+
+async def process_image(record: dict, store) -> dict:
+    """图片素材：HEIC→JPEG 转换 + VLM stage2 内容理解。"""
+    cfg = load_config()
+    fid = record["file_id"]
+    ipath = record["path"]
+    info(f"Image: {record['filename']}")
+
+    # 1. 加载图片，HEIC 自动转换
+    try:
+        from PIL import Image
+        import pillow_heif
+        pillow_heif.register_heif_opener()
+    except ImportError as e:
+        error(f"pillow / pillow-heif not installed: {e}")
+        record["stage"] = "abandoned"
+        record["error"] = f"image libs missing: {e}"; return record
+
+    try:
+        img = Image.open(ipath)
+        info(f"  → loaded: {img.format} {img.size} mode={img.mode}")
+        # 统一转 RGB（RGBA→RGB, HEIC→RGB）
+        if img.mode in ("RGBA", "P", "LA"):
+            img = img.convert("RGB")
+        elif img.mode not in ("RGB",):
+            img = img.convert("RGB")
+
+        # 保存 metadata（仿 video metadata 结构）
+        meta = {"width": img.width, "height": img.height, "format": img.format}
+        store.save_json_sync(fid, "metadata.json", meta)
+
+        # 生成缩略图（最大 320px 宽）
+        thumb = img.copy()
+        thumb.thumbnail((320, 320), Image.LANCZOS)
+        thumb_dir = str(store.raw_dir / fid)
+        os.makedirs(thumb_dir, exist_ok=True)
+        thumb_path = os.path.join(thumb_dir, "thumbnail.jpg")
+        thumb.save(thumb_path, "JPEG", quality=85)
+
+        # 转 JPEG buffer → data URL 给 VLM
+        buf = io.BytesIO()
+        # 原图如果太大，缩放到 1920px 以内再送 VLM
+        if max(img.width, img.height) > 1920:
+            img.thumbnail((1920, 1920), Image.LANCZOS)
+        img.save(buf, "JPEG", quality=92)
+        data_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+    except Exception as exc:
+        error(f"Image load failed [{record['filename']}]: {exc}")
+        record["stage"] = "abandoned"
+        record["error"] = f"Image load failed: {exc}"; return record
+
+    # 2. VLM Stage2 内容理解（单图）
+    result = await classify_frames([data_url], cfg["vlm"]["prompt_stage2"])
+    store.save_json_sync(fid, "vlm_content.json", result)
+
+    if not result.get("ok"):
+        record["error"] = f"VLM stage2: {result.get('error','')}"; return record
+
+    parsed = (result.get("normalized", {}) or {}).get("result", {}) or {}
+    keywords = parsed.get("keywords", [])
+    description = parsed.get("description", "")
+    kw_str = "·".join(keywords) if keywords else ""
+    entry = f"位置：{ipath}##关键词：{kw_str}##原始描述：{description}####"
+    store.append_content_sync(entry)
+
+    record["stage"] = "content_done"
+    info(f"  → Image done: {parsed.get('material_type','?')} | kw: {kw_str[:60]}")
     return record
 
 

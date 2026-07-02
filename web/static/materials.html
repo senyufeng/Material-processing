@@ -198,6 +198,11 @@ function openDetail(fid,ev){
       }
     }else{
       /* Image */
+      if(d.thumbnail){
+        h+='<div style="text-align:center;margin-bottom:12px">';
+        h+='<img src="'+d.thumbnail+'" style="max-width:100%;max-height:360px;border-radius:var(--rad-sm);object-fit:contain" onclick="window.open(this.src)">';
+        h+='</div>';
+      }
       h+=renderContent(d,fid,true);
     }
 

@@ -16,7 +16,7 @@ from app.storage.store import Storage
 from app.utils.ffmpeg import SubprocessError
 from app.pipeline.processors import (
     process_stage1, process_asr, process_stage2,
-    generate_summary,
+    process_image, generate_summary,
 )
 from app.utils.log import setup, info, warn, error
 
@@ -67,7 +67,8 @@ async def cmd_process():
     delay = cfg["delay_between_items_ms"] / 1000
 
     videos = [r for r in records if r["type"] == "video" and r["stage"] == "new"]
-    info(f"PROCESS: {len(videos)} new videos")
+    images = [r for r in records if r["type"] == "image" and r["stage"] == "new"]
+    info(f"PROCESS: {len(videos)} new videos + {len(images)} new images")
 
     for i, r in enumerate(videos):
         if stop_requested():
@@ -76,6 +77,20 @@ async def cmd_process():
         await _process_one(r, store, cfg)
         store.save_index_sync(records)
         if delay and i < len(videos) - 1 and not stop_requested():
+            await asyncio.sleep(delay)
+
+    for i, r in enumerate(images):
+        if stop_requested():
+            info("Stop signal received."); break
+        info(f"\n[IMG {i+1}/{len(images)}] {r['filename']} ({r['source_dir']})")
+        try:
+            await process_image(r, store)
+            generate_summary(r, store)
+        except Exception as exc:
+            error(f"Image failed [{r['filename']}]: {exc}")
+            r["error"] = str(exc)
+        store.save_index_sync(records)
+        if delay and i < len(images) - 1 and not stop_requested():
             await asyncio.sleep(delay)
 
     store.save_index_sync(records)
@@ -132,23 +147,34 @@ async def cmd_daemon():
                 await store.save_index(records)
                 last_scan = time.time()
 
-        # ── Pick next new video ──
+        # ── Pick next new video or image ──
         records = store.load_index_sync()
         if not records:
             await asyncio.sleep(10)
             continue
 
         videos = [r for r in records if r["type"] == "video" and r["stage"] == "new"]
-        if not videos:
+        images = [r for r in records if r["type"] == "image" and r["stage"] == "new"]
+        if not videos and not images:
             for _ in range(20):
                 if stop_requested():
                     break
                 await asyncio.sleep(3)
             continue
 
-        r = videos[0]
-        info(f"\n[{r['filename']}] ({r['source_dir']})")
-        await _process_one(r, store, cfg)
+        if videos:
+            r = videos[0]
+            info(f"\n[{r['filename']}] ({r['source_dir']})")
+            await _process_one(r, store, cfg)
+        else:
+            r = images[0]
+            info(f"\n[IMG {r['filename']}] ({r['source_dir']})")
+            try:
+                await process_image(r, store)
+                generate_summary(r, store)
+            except Exception as exc:
+                error(f"Image failed [{r['filename']}]: {exc}")
+                r["error"] = str(exc)
         store.save_index_sync(records)
 
         # ── Inter-item delay ──

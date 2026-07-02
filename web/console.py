@@ -504,12 +504,25 @@ async def material_detail(file_id: str):
                               if f.name.startswith("frame_") and f.name.endswith(".jpg")])
     detail["frames"] = frame_files
 
+    # Thumbnail for images
+    thumb_path = raw_dir / "thumbnail.jpg"
+    if thumb_path.exists():
+        detail["thumbnail"] = f"/api/materials/{file_id}/thumbnail"
+
     return detail
 
 
 @app.get("/api/materials/{file_id}/frames/{frame_name}")
 async def material_frame(file_id: str, frame_name: str):
     fp = OUTPUT_ROOT / "raw" / file_id / "frames" / frame_name
+    if not fp.exists():
+        return HTMLResponse("Not found", status_code=404)
+    return FileResponse(str(fp), media_type="image/jpeg")
+
+
+@app.get("/api/materials/{file_id}/thumbnail")
+async def material_thumbnail(file_id: str):
+    fp = OUTPUT_ROOT / "raw" / file_id / "thumbnail.jpg"
     if not fp.exists():
         return HTMLResponse("Not found", status_code=404)
     return FileResponse(str(fp), media_type="image/jpeg")
