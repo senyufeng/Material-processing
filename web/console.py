@@ -509,7 +509,69 @@ async def material_detail(file_id: str):
     if thumb_path.exists():
         detail["thumbnail"] = f"/api/materials/{file_id}/thumbnail"
 
+    # User fields (from item.json or legacy user/*.json)
+    user = _read_user_fields(file_id)
+    if user:
+        detail["user"] = user
+
     return detail
+
+
+def _read_user_fields(file_id: str) -> dict | None:
+    """Read user fields from item.json first, fallback to user/*.json."""
+    # v2 format: items/{fid}/item.json
+    item_path = OUTPUT_ROOT / "items" / file_id / "item.json"
+    try:
+        if item_path.exists():
+            with open(item_path, "r", encoding="utf-8") as f:
+                item = json.load(f)
+            return item.get("user", {})
+    except Exception:
+        pass
+    # Legacy: user/{fid}.json
+    up = OUTPUT_ROOT / "user" / f"{file_id}.json"
+    if up.exists():
+        try:
+            with open(up, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return None
+
+
+@app.put("/api/materials/{file_id}/user")
+async def material_user_update(file_id: str, body: dict):
+    """Update user-editable fields: tags, notes, rating, group_id, override_category, favorite."""
+    allowed = {"tags", "notes", "rating", "group_id", "override_category", "favorite"}
+    updates = {k: v for k, v in body.items() if k in allowed}
+    if not updates:
+        return {"ok": False, "error": "no valid fields"}
+    # Write to user/*.json (simple, works regardless of worker version)
+    user_dir = OUTPUT_ROOT / "user"
+    os.makedirs(str(user_dir), exist_ok=True)
+    up = user_dir / f"{file_id}.json"
+    current = {}
+    if up.exists():
+        try:
+            with open(up, "r", encoding="utf-8") as f:
+                current = json.load(f)
+        except Exception:
+            pass
+    current.update(updates)
+    with open(up, "w", encoding="utf-8") as f:
+        json.dump(current, f, ensure_ascii=False, indent=2)
+    # Also try updating item.json if it exists
+    item_path = OUTPUT_ROOT / "items" / file_id / "item.json"
+    if item_path.exists():
+        try:
+            with open(item_path, "r", encoding="utf-8") as f:
+                item = json.load(f)
+            item.setdefault("user", {}).update(updates)
+            with open(item_path, "w", encoding="utf-8") as f:
+                json.dump(item, f, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
+    return {"ok": True, "user": current}
 
 
 @app.get("/api/materials/{file_id}/frames/{frame_name}")

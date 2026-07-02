@@ -63,25 +63,29 @@ async def process_asr(record: dict, store) -> dict:
     vpath = record["path"]
     info(f"ASR: {record['filename']}")
 
-    audio_dir = store.audio_dir(fid)
-    audio_path = await extract_audio(vpath, audio_dir)
+    try:
+        audio_dir = store.audio_dir(fid)
+        audio_path = await extract_audio(vpath, audio_dir)
 
-    raw = await transcribe_audio(audio_path)
-    if raw is None:
-        record["error"] = "ASR failed"; return record
+        raw = await transcribe_audio(audio_path)
+        if raw is None:
+            warn(f"  → ASR returned empty (no speech or API error)")
+            record["asr_transcript"] = ""; return record
 
-    clothing_str = (record.get("clothing") or {}).get("description", "")
-    asr_data = {"source_path": vpath, "clothing": clothing_str, "response": raw}
-    store.save_json_sync(fid, "asr.json", asr_data)
+        clothing_str = (record.get("clothing") or {}).get("description", "")
+        asr_data = {"source_path": vpath, "clothing": clothing_str, "response": raw}
+        store.save_json_sync(fid, "asr.json", asr_data)
 
-    transcript = extract_transcript(raw)
-    if transcript.strip():
-        entry = f"位置：{vpath}##穿搭特征：{clothing_str}##文本内容：{transcript}####"
-        store.append_asr_sync(entry)
+        transcript = extract_transcript(raw)
+        if transcript.strip():
+            entry = f"位置：{vpath}##穿搭特征：{clothing_str}##文本内容：{transcript}####"
+            store.append_asr_sync(entry)
 
-    record["stage"] = "asr_done"
-    record["asr_transcript"] = transcript[:200]
-    info(f"  → ASR done, transcript: {transcript[:60]}...")
+        record["asr_transcript"] = transcript[:200] if transcript else ""
+        info(f"  → ASR done, transcript: {transcript[:60] if transcript else '(empty)'}...")
+    except Exception as exc:
+        warn(f"  → ASR skipped (non-critical): {exc}")
+        record["asr_transcript"] = ""
     return record
 
 

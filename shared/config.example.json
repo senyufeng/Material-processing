@@ -25,6 +25,11 @@
     "/data/sources/AI素材"
   ],
   "output_root": "/data/output",
+  "source_presets": {
+    "安装视频": { "skip_asr": true },
+    "AI素材": { "skip_asr": true },
+    "成片": { "skip_asr": true }
+  },
   "delay_between_items_ms": 2000,
   "retry_max": 3,
   "auto_scan_enabled": true,

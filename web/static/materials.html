@@ -216,6 +216,17 @@ function openDetail(fid,ev){
     /* Summary */
     if(d.summary){h+='<div class="card" style="margin-top:8px"><h4>📋 摘要</h4><div class="body" style="white-space:pre-wrap">'+d.summary+'</div></div>';}
 
+    /* User fields */
+    var u=d.user||{};
+    h+='<div class="card" style="margin-top:8px"><h4>✏️ 标注</h4>';
+    h+='<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">';
+    h+='<span style="font-size:10px;color:var(--text-dim)">标签:</span>';
+    h+='<input id="utags" value="'+(u.tags||[]).join(' ')+'" style="flex:1;font-size:11px;padding:3px 8px" placeholder="空格分隔">';
+    h+='<button class="btn btn-sm" onclick="saveUser(\''+fid+'\')">保存</button></div>';
+    h+='<textarea id="unotes" style="width:100%;font-size:11px;padding:6px 8px;height:48px;resize:vertical" placeholder="备注…">'+(u.notes||'')+'</textarea>';
+    h+='<div style="font-size:10px;color:var(--text-dim);margin-top:4px" id="userMsg"></div>';
+    h+='</div>';
+
     panel.querySelector('.detail-inner').innerHTML=h;
   }).catch(function(){alert('加载失败')})
 }
@@ -265,6 +276,16 @@ function renderContent(d,fid,isLandscape){
   return h;
 }
 
+function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function saveUser(fid){
+  var tags=document.getElementById('utags').value.split(/\s+/).filter(Boolean);
+  var notes=document.getElementById('unotes').value;
+  var msg=document.getElementById('userMsg');
+  msg.textContent='⏳ 保存中…';
+  fetch('/api/materials/'+fid+'/user',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({tags:tags,notes:notes})})
+  .then(function(r){return r.json()}).then(function(d){msg.textContent=d.ok?'✅ 已保存':'❌ '+(d.error||'失败')})
+  .catch(function(){msg.textContent='❌ 网络错误'});
+}
 function closeDetail(){
   document.getElementById('detailPanel').classList.remove('open');
   document.querySelectorAll('.file-row.active').forEach(function(el){el.classList.remove('active')});

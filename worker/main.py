@@ -190,17 +190,22 @@ async def cmd_daemon():
 
 
 async def _process_one(r: dict, store: Storage, cfg: dict):
-    """Single file full pipeline: stage1 → asr/stage2 → summary."""
+    """Single file full pipeline: stage1 + asr + stage2 → summary.
+    v2: all 3 stages always run regardless of is_talking_head.
+    Source presets in config can skip specific stages per directory."""
     retry_max = cfg.get("retry_max", 3)
+    presets = cfg.get("source_presets", {}).get(r.get("source_dir", ""), {})
     try:
-        await process_stage1(r, store)
-        await asyncio.sleep(0.5)
+        if not presets.get("skip_stage1"):
+            await process_stage1(r, store)
+            await asyncio.sleep(0.5)
 
-        if r.get("is_talking_head"):
+        if not presets.get("skip_asr"):
             await process_asr(r, store)
-        else:
+        if not presets.get("skip_stage2"):
             await process_stage2(r, store)
 
+        r["stage"] = "done"
         generate_summary(r, store)
     except RuntimeError as exc:
         msg = str(exc)
