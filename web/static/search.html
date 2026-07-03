@@ -4,112 +4,128 @@
 <title>素材检索 · 素材处理流水线</title>
 <link rel="stylesheet" href="/static/common.css">
 <style>
-.app-shell{max-width:none;padding:12px 16px 8px}
+.app-shell{max-width:none;padding:12px 16px 8px;display:flex;flex-direction:column;height:calc(100vh - 16px)}
 /* Filter bar */
-.filter-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:12px 14px;background:var(--surface);border-radius:var(--rad);border:1px solid var(--border)}
-.filter-bar input{flex:1;min-width:180px;max-width:340px}
-.filter-bar select{min-width:90px}
-.filter-bar .sep{width:1px;height:20px;background:var(--border);margin:0 2px}
+.filter-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;padding:10px 14px;background:var(--surface);border-radius:var(--rad);border:1px solid var(--border);flex-shrink:0}
+.filter-bar input{flex:1;min-width:160px;max-width:320px}
+.filter-bar select{min-width:80px;font-size:12px}
+.filter-bar .sep{width:1px;height:18px;background:var(--border);margin:0 2px}
 .filter-bar .scount{font-size:12px;color:var(--text-dim);white-space:nowrap;margin-left:auto}
-/* Results */
-.results-area{flex:1;overflow-y:auto;min-height:0}
-.result-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}
-.result-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--rad);padding:14px;cursor:pointer;transition:all .12s}
+/* Split layout */
+.split{display:flex;flex:1;overflow:hidden;gap:0}
+.results-col{flex:1;overflow-y:auto;background:var(--bg);border-radius:var(--rad) 0 0 var(--rad);padding:8px 0}
+.result-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px;padding:0 10px}
+.result-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--rad);padding:12px 14px;cursor:pointer;transition:all .12s}
 .result-card:hover{border-color:var(--accent)}
+.result-card.active{background:var(--accent);color:#000;border-color:var(--accent)}
+.result-card.active .meta-line,.result-card.active .snippet,.result-card.active .mini-tag{color:rgba(0,0,0,.55)}
 .result-card .title{font-weight:600;font-size:13px;margin-bottom:4px;display:flex;align-items:center;gap:6px}
-.result-card .meta-line{font-size:11px;color:var(--text-dim);display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px}
-.result-card .snippet{font-size:11.5px;line-height:1.55;color:var(--text-dim)}
-.result-card .snippet b{color:var(--accent);background:rgba(210,153,29,.12);padding:0 2px}
-.result-card .tags{display:flex;gap:3px;flex-wrap:wrap;margin-top:6px}
+.result-card .meta-line{font-size:11px;color:var(--text-dim);display:flex;gap:10px;flex-wrap:wrap}
+.result-card .tags{display:flex;gap:3px;flex-wrap:wrap;margin-top:4px}
 .result-card .mini-tag{font-size:10px;padding:1px 6px;background:var(--surface2);border-radius:3px;color:var(--text-dim)}
 .result-card .stage-dot{font-size:10px;padding:1px 7px;border-radius:99px;margin-left:auto}
-.stage-ok{background:rgba(63,185,80,.12);color:var(--green)}
-.stage-new{background:var(--surface2);color:var(--text-dim)}
-.stage-fail{background:rgba(248,81,73,.12);color:var(--red)}
-/* Overlay detail */
-.overlay{position:fixed;top:0;right:0;width:520px;max-width:92vw;height:100vh;background:var(--surface);border-left:1px solid var(--border);box-shadow:-12px 0 40px rgba(0,0,0,.45);z-index:100;overflow-y:auto;padding:28px 24px;animation:slide .22s ease}
-@keyframes slide{from{transform:translateX(100%)}}
-.overlay .close-btn{position:absolute;top:16px;right:18px;width:28px;height:28px;border-radius:50%;border:1px solid var(--border);background:var(--surface2);cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;color:var(--text-dim)}
-.overlay h2{font-size:16px;margin-bottom:8px}
-.overlay .chip-row{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 14px}
-.overlay .chip{font-size:10px;padding:2px 8px;border-radius:99px;background:var(--surface2);color:var(--text-dim)}
-.overlay .chip.hl{background:rgba(210,153,29,.12);color:var(--accent)}
-.overlay video{width:100%;border-radius:var(--rad-sm);background:#000;margin-bottom:12px;display:block}
-.overlay img.preview{max-width:100%;max-height:360px;border-radius:var(--rad-sm);display:block;margin:0 auto 12px}
-.overlay .card{background:var(--bg);border-radius:var(--rad-sm);padding:11px 13px;margin-bottom:8px}
-.overlay .card h4{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--text-dim);margin-bottom:5px}
-.overlay .card p{font-size:12px;line-height:1.55}
-.overlay .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.overlay .tag{display:inline-block;padding:1px 7px;background:var(--surface2);border-radius:3px;margin:1px;font-size:10px;color:var(--text-dim)}
-.overlay .transcript{font-size:12px;line-height:1.55;color:var(--text-dim);max-height:100px;overflow-y:auto}
-.overlay .frames-row{display:flex;gap:6px;overflow-x:auto}
-.overlay .frames-row img{height:70px;border-radius:3px;border:1px solid var(--border);cursor:pointer;object-fit:cover}
-.overlay .actions{display:flex;gap:6px;margin-top:8px}
+.stage-ok{background:rgba(63,185,80,.12);color:var(--green)}.stage-new{background:var(--surface2);color:var(--text-dim)}.stage-fail{background:rgba(248,81,73,.12);color:var(--red)}
+/* Detail panel */
+.detail-col{width:0;overflow:hidden;flex-shrink:0;transition:width .2s ease}
+.detail-col.open{width:420px;overflow-y:auto;background:var(--surface);border-left:1px solid var(--border);border-radius:0 var(--rad) var(--rad) 0;padding:14px 18px}
+.drag-handle{width:5px;cursor:col-resize;background:transparent;flex-shrink:0;z-index:10;position:relative}
+.drag-handle:hover,.drag-handle.active{background:var(--accent)}
+.drag-handle::after{content:'';position:absolute;left:-3px;right:-3px;top:0;bottom:0}
+/* Detail content */
+.detail-col .close-btn{float:right;width:26px;height:26px;border-radius:50%;border:1px solid var(--border);background:var(--surface2);cursor:pointer;font-size:11px;display:flex;align-items:center;justify-content:center;color:var(--text-dim)}
+.detail-col h2{font-size:15px;margin-bottom:4px}
+.detail-col .chip-row{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 12px}
+.detail-col .chip{font-size:10px;padding:2px 8px;border-radius:99px;background:var(--surface2);color:var(--text-dim)}
+.detail-col .chip.hl{background:rgba(210,153,29,.12);color:var(--accent)}
+.detail-col video{width:100%;border-radius:var(--rad-sm);background:#000;margin-bottom:10px;display:block}
+.detail-col img.pv{max-width:100%;max-height:320px;border-radius:var(--rad-sm);display:block;margin:0 auto 10px}
+.detail-col .card{background:var(--bg);border-radius:var(--rad-sm);padding:10px 12px;margin-bottom:6px;font-size:12px;line-height:1.5}
+.detail-col .card h4{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--text-dim);margin-bottom:4px}
+.detail-col .tag{display:inline-block;padding:1px 6px;background:var(--surface2);border-radius:3px;margin:1px;font-size:10px;color:var(--text-dim)}
+.detail-col .transcript{font-size:11.5px;line-height:1.5;color:var(--text-dim);max-height:80px;overflow-y:auto}
+.detail-col .frames-row{display:flex;gap:5px;overflow-x:auto;margin-top:4px}
+.detail-col .frames-row img{height:60px;border-radius:3px;border:1px solid var(--border);cursor:pointer;object-fit:cover}
+.empty{display:flex;align-items:center;justify-content:center;height:200px;color:var(--text-dim);font-size:14px;flex-direction:column;gap:6px}
 </style>
 </head>
 <body>
-<div class="app-shell" style="display:flex;flex-direction:column;height:calc(100vh - 16px)">
+<div class="app-shell">
 
 <div class="app-topbar">
   <h1><span class="logo-dot"></span>素材检索</h1>
   <div style="display:flex;align-items:center"><nav class="nav-tabs">
-    <a href="/">素材浏览</a>
-    <a href="/search" class="active">素材检索</a>
-    <a href="/dashboard">控制台</a>
-    <a href="/settings">设置</a>
+    <a href="/">素材浏览</a><a href="/search" class="active">素材检索</a><a href="/dashboard">控制台</a><a href="/settings">设置</a>
   </nav><button class="theme-btn" id="themeBtn" onclick="toggleTheme()" title="切换深色/浅色">☀</button></div>
 </div>
 
 <div class="filter-bar">
   <input id="q" placeholder="🔍 搜索素材、转写文案、产品、场景…" onkeydown="if(event.key==='Enter')doSearch()">
   <select id="fsource" onchange="doSearch()"><option value="">全部来源</option></select>
-  <select id="fstage" onchange="doSearch()"><option value="">全部状态</option><option value="done">已完成</option><option value="new">待处理</option><option value="abandoned">失败</option></select>
+  <select id="fstage" onchange="doSearch()"><option value="">状态</option><option value="done">已完成</option><option value="new">待处理</option><option value="abandoned">失败</option></select>
   <span class="sep"></span>
   <select id="ftalk" onchange="doSearch()"><option value="">分类</option><option value="yes">🎙口播</option><option value="no">📺非口播</option><option value="image">🖼图片</option></select>
   <select id="fmtype" onchange="doSearch()"><option value="">素材类型</option><option value="产品素材">产品素材</option><option value="场景素材">场景素材</option><option value="情景素材">情景素材</option></select>
-  <select id="ffav" onchange="doSearch()"><option value="">收藏</option><option value="1">⭐已收藏</option></select>
+  <select id="ffav" onchange="doSearch()"><option value="">收藏</option><option value="1">⭐</option></select>
   <button class="btn btn-sm" onclick="doSearch()">搜索</button>
   <span class="scount" id="count"></span>
 </div>
 
-<div class="results-area" id="results"><div style="text-align:center;padding:60px 0;color:var(--text-dim);font-size:14px">🔍 输入关键词开始检索</div></div>
-
-<div id="overlay" style="display:none"></div>
+<div class="split">
+  <div class="results-col" id="results"><div class="empty">🔍 输入关键词开始检索</div></div>
+  <div class="drag-handle" id="drag1" data-target="detail"></div>
+  <div class="detail-col" id="detailPanel"><div class="detail-inner"></div></div>
+</div>
 </div>
 
 <script>
 (function(){var t=localStorage.getItem("theme")||"dark";document.documentElement.setAttribute("data-theme",t);document.getElementById("themeBtn").textContent=t==="light"?"☾":"☀"})();
 function toggleTheme(){var e=document.documentElement,c=e.getAttribute("data-theme")==="light"?"dark":"light";e.setAttribute("data-theme",c);localStorage.setItem("theme",c);document.getElementById("themeBtn").textContent=c==="light"?"☾":"☀"}
 function fj(url,opts){return fetch(url,opts||{}).then(function(r){if(!r.ok)throw Error('HTTP '+r.status);return r.json()})}
+function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 
-// Load source filter options
 fj('/api/materials/tree').then(function(d){
   var sf=document.getElementById('fsource');
   (d.source_roots||[]).forEach(function(r){var o=document.createElement('option');o.value=r.name;o.textContent=r.name;sf.appendChild(o)});
 });
 
+/* ── Drag resize ── */
+(function(){
+  var drag=null,startX=0,startW=0,target=null;
+  document.addEventListener('mousedown',function(e){
+    var h=e.target.closest('.drag-handle');if(!h)return;
+    drag=h;drag.classList.add('active');target=document.getElementById('detailPanel');
+    startX=e.clientX;startW=target.offsetWidth;
+    document.body.style.cursor='col-resize';document.body.style.userSelect='none';e.preventDefault();
+  });
+  document.addEventListener('mousemove',function(e){
+    if(!drag)return;var newW=Math.max(300,Math.min(800,startW-e.clientX+startX));
+    target.style.width=newW+'px';if(!target.classList.contains('open')&&newW>0)target.classList.add('open');
+  });
+  document.addEventListener('mouseup',function(){if(!drag)return;drag.classList.remove('active');drag=null;target=null;document.body.style.cursor='';document.body.style.userSelect=''});
+})();
+
 function doSearch(){
   var p=new URLSearchParams();
-  var q=document.getElementById('q').value,s=document.getElementById('fsource').value;
-  var st=document.getElementById('fstage').value,tk=document.getElementById('ftalk').value;
-  var mt=document.getElementById('fmtype').value,fv=document.getElementById('ffav').value;
+  var q=document.getElementById('q').value,s=document.getElementById('fsource').value,st=document.getElementById('fstage').value;
+  var tk=document.getElementById('ftalk').value,mt=document.getElementById('fmtype').value,fv=document.getElementById('ffav').value;
   if(q)p.set('q',q);if(s)p.set('source',s);if(st)p.set('stage',st);
   if(tk)p.set('is_talking',tk);if(mt)p.set('material_type',mt);if(fv)p.set('favorite',fv);
   p.set('page_size','50');
   fj('/api/search?'+p.toString()).then(function(d){
     document.getElementById('count').textContent='共 '+d.total+' 条';
-    var h='';if(!d.results||!d.results.length){h='<div style="text-align:center;padding:40px 0;color:var(--text-dim)">无匹配结果</div>'}
+    var h='';
+    if(!d.results||!d.results.length){h='<div class="empty">无匹配结果</div>'}
     else{
       h+='<div class="result-grid">';
       d.results.forEach(function(f){
         var icon=f.type==='video'?'🎬':'🖼',sc=f.processed?'stage-ok':'stage-new',st=f.processed?'✅':'⏳';
         if(f.stage==='abandoned'){sc='stage-fail';st='🚫'}
         var cloth=(f.clothing||{}).description||'',talk=f.is_talking_head?'🎙 ':'';
-        h+='<div class="result-card" onclick="openDetail(\''+f.file_id+'\')">';
+        h+='<div class="result-card" data-fid="'+f.file_id+'" onclick="openDetail(\''+f.file_id+'\',event)">';
         h+='<div class="title">'+icon+' '+talk+f.filename+'<span class="stage-dot '+sc+'">'+st+'</span></div>';
         h+='<div class="meta-line"><span>📂 '+f.source_dir+'</span></div>';
-        if(cloth)h+='<div class="snippet">👗 '+cloth+'</div>';
-        if(f.tags&&f.tags.length)h+='<div class="tags">'+f.tags.map(function(t){return '<span class="mini-tag">'+t+'</span>'}).join('')+'</div>';
+        if(cloth)h+='<div class="meta-line" style="font-size:11px;color:var(--text-dim)">👗 '+esc(cloth.substring(0,40))+'</div>';
+        if(f.tags&&f.tags.length)h+='<div class="tags">'+f.tags.map(function(t){return '<span class="mini-tag">'+esc(t)+'</span>'}).join('')+'</div>';
         h+='</div>';
       });
       h+='</div>';
@@ -118,70 +134,61 @@ function doSearch(){
   }).catch(function(){document.getElementById('count').textContent='搜索失败'})
 }
 
-function openDetail(fid){
+function openDetail(fid,ev){
+  if(ev&&ev.currentTarget){document.querySelectorAll('.result-card.active').forEach(function(el){el.classList.remove('active')});ev.currentTarget.classList.add('active')}
+  var panel=document.getElementById('detailPanel');
+  if(!panel.classList.contains('open')){panel.classList.add('open');panel.style.width='420px'}
   fj('/api/materials/'+fid).then(function(d){
     var isLandscape=!d.width||!d.height||d.width>=d.height;
-    var h='<button class="close-btn" onclick="document.getElementById(\'overlay\').style.display=\'none\'">✕</button>';
-    h+='<h2>'+(d.is_talking_head?'🎙 ':'')+d.filename+'</h2>';
+    var h='<button class="close-btn" onclick="closeDetail()">✕</button>';
+    h+='<h2>'+(d.is_talking_head?'🎙 ':'')+esc(d.filename)+'</h2>';
     h+='<div class="chip-row">';
     if(d.is_talking_head)h+='<span class="chip hl">🎙 口播</span>';
     h+='<span class="chip">'+(d.type==='video'?'📹':'🖼')+'</span>';
     if(d.duration)h+='<span class="chip">⏱ '+d.duration+'s</span>';
     if(d.width)h+='<span class="chip">📐 '+d.width+'×'+d.height+'</span>';
     h+='<span class="chip">📂 '+d.source_dir+'</span>';
-    if(d.stage==='abandoned')h+='<span class="chip" style="background:rgba(248,81,73,.12);color:var(--red)">⚠ 失败</span>';
+    if(d.stage==='abandoned'||d.stage==='config_needed')h+='<span class="chip" style="background:rgba(248,81,73,.12);color:var(--red)">⚠ 失败</span>';
     h+='</div>';
 
     if(d.type==='video'){
-      h+='<video controls preload="metadata" playsinline style="width:100%;border-radius:var(--rad-sm);background:#000;margin-bottom:12px"><source src="/api/materials/'+fid+'/video" type="video/mp4"></video>';
+      h+='<video controls preload="metadata" playsinline><source src="/api/materials/'+fid+'/video" type="video/mp4"></video>';
     }else if(d.thumbnail){
-      h+='<img class="preview" src="'+d.thumbnail+'" onclick="window.open(this.src)">';
+      h+='<img class="pv" src="'+d.thumbnail+'" onclick="window.open(this.src)">';
     }
+    if(d.error)h+='<div style="color:var(--red);font-size:11px;margin-bottom:6px">⚠ '+esc(d.error)+'</div>';
+    if(d.stage==='abandoned'||d.stage==='config_needed')h+='<button class="btn btn-sm" style="margin-bottom:8px;background:var(--accent);color:#000;font-weight:600" onclick="retryItem(\''+fid+'\')">🔄 重新处理</button>';
 
-    if(d.error)h+='<div style="color:var(--red);font-size:12px;margin-bottom:8px">⚠ '+d.error+'</div>';
-    if(d.stage==='abandoned'||d.stage==='config_needed')h+='<div class="actions"><button class="btn btn-sm" style="background:var(--accent);color:#000;font-weight:600" onclick="retryItem(\''+fid+'\')">🔄 重新处理</button></div>';
-
-    if(d.clothing&&d.clothing.description||d.asr_transcript||d.products){
-      var sections=[];
-      if(d.clothing&&d.clothing.description){
-        var ch='<div class="card"><h4>👗 穿搭</h4><p>'+d.clothing.description+'</p>';
-        if(d.clothing.keywords)ch+='<div>'+d.clothing.keywords.map(function(k){return '<span class="tag">'+k+'</span>'}).join('')+'</div>';
-        ch+='</div>';sections.push(ch);
-      }
-      if(d.asr_transcript)sections.push('<div class="card"><h4>📝 转写</h4><div class="transcript">'+d.asr_transcript+'</div></div>');
-      if(d.products&&d.products.length)sections.push('<div class="card"><h4>📦 产品</h4>'+d.products.map(function(p){return '<p><strong>'+p.product_name+'</strong><br><span style="color:var(--text-dim);font-size:11px">'+(p.appearance||'')+'</span></p>'}).join('')+'</div>');
-      if(d.scene&&d.scene.scene_type)sections.push('<div class="card"><h4>🏠 场景</h4><p>'+d.scene.scene_type+' · '+(d.scene.style||'')+' · '+(d.scene.lighting||'')+'</p></div>');
-      for(var i=0;i<sections.length;i+=2){
-        h+='<div class="grid2">'+sections[i]+(sections[i+1]||'')+'</div>';
-      }
+    if(d.clothing&&d.clothing.description){
+      h+='<div class="card"><h4>👗 穿搭</h4>'+esc(d.clothing.description);
+      if(d.clothing.keywords)h+='<div>'+d.clothing.keywords.map(function(k){return '<span class="tag">'+esc(k)+'</span>'}).join('')+'</div>';
+      h+='</div>';
     }
-    if(d.keywords&&d.keywords.length)h+='<div class="card"><h4>🏷 关键词</h4><div>'+d.keywords.map(function(k){return '<span class="tag">'+k+'</span>'}).join('')+'</div></div>';
-    if(d.description_stage2)h+='<div class="card"><h4>📄 描述</h4><p>'+d.description_stage2+'</p></div>';
+    if(d.asr_transcript)h+='<div class="card"><h4>📝 转写</h4><div class="transcript">'+esc(d.asr_transcript)+'</div></div>';
+    if(d.products&&d.products.length)h+='<div class="card"><h4>📦 产品</h4>'+d.products.map(function(p){return '<strong>'+esc(p.product_name)+'</strong> <span style="color:var(--text-dim);font-size:11px">'+(p.appearance||'')+'</span>'}).join('<br>')+'</div>';
+    if(d.scene&&d.scene.scene_type)h+='<div class="card"><h4>🏠 场景</h4>'+esc(d.scene.scene_type+' · '+(d.scene.style||'')+' · '+(d.scene.lighting||''))+'</div>';
+    if(d.keywords&&d.keywords.length)h+='<div class="card"><h4>🏷 关键词</h4>'+d.keywords.map(function(k){return '<span class="tag">'+esc(k)+'</span>'}).join('')+'</div>';
+    if(d.description_stage2)h+='<div class="card"><h4>📄 描述</h4>'+esc(d.description_stage2)+'</div>';
     if(d.frames&&d.frames.length){
-      h+='<div class="card"><h4>🖼 关键帧 ('+d.frames.length+')</h4><div class="frames-row">';
+      h+='<div class="card"><h4>🖼 关键帧</h4><div class="frames-row">';
       d.frames.forEach(function(fn){h+='<img src="/api/materials/'+fid+'/frames/'+fn+'" loading="lazy" onclick="window.open(this.src)">'});
       h+='</div></div>';
     }
     var u=d.user||{};
     h+='<div class="card"><h4>✏️ 标注</h4>';
-    h+='<input id="utags" value="'+(u.tags||[]).join(' ')+'" style="width:100%;font-size:11px;padding:4px 8px;margin-bottom:4px" placeholder="标签(空格分隔)">';
-    h+='<textarea id="unotes" style="width:100%;font-size:11px;padding:4px 8px;height:40px" placeholder="备注…">'+(u.notes||'')+'</textarea>';
-    h+='<div style="margin-top:4px"><button class="btn btn-sm" onclick="saveUser(\''+fid+'\')">保存标注</button><span id="userMsg" style="font-size:10px;color:var(--text-dim);margin-left:6px"></span></div></div>';
+    h+='<input id="utags" value="'+(u.tags||[]).join(' ')+'" style="width:100%;font-size:11px;padding:3px 6px;margin-bottom:4px" placeholder="标签(空格分隔)">';
+    h+='<textarea id="unotes" style="width:100%;font-size:11px;padding:3px 6px;height:36px" placeholder="备注…">'+(u.notes||'')+'</textarea>';
+    h+='<div style="margin-top:4px"><button class="btn btn-sm" onclick="saveUser(\''+fid+'\')">保存</button><span id="userMsg" style="font-size:10px;color:var(--text-dim);margin-left:6px"></span></div></div>';
 
-    document.getElementById('overlay').innerHTML=h;document.getElementById('overlay').style.display='block'
+    panel.querySelector('.detail-inner').innerHTML=h;
   }).catch(function(){alert('加载失败')})
 }
-function retryItem(fid){
-  fetch('/api/materials/'+fid+'/retry',{method:'POST'}).then(function(r){return r.json()}).then(function(d){
-    if(d.ok){document.getElementById('overlay').style.display='none'}else{alert(d.error)}
-  })
-}
+function closeDetail(){document.getElementById('detailPanel').classList.remove('open');document.querySelectorAll('.result-card.active').forEach(function(el){el.classList.remove('active')})}
+function retryItem(fid){fetch('/api/materials/'+fid+'/retry',{method:'POST'}).then(function(r){return r.json()}).then(function(d){if(d.ok)closeDetail()})}
 function saveUser(fid){
-  var tags=document.getElementById('utags').value.split(/\s+/).filter(Boolean);
-  var notes=document.getElementById('unotes').value,msg=document.getElementById('userMsg');
+  var tags=document.getElementById('utags').value.split(/\s+/).filter(Boolean),notes=document.getElementById('unotes').value,msg=document.getElementById('userMsg');
   msg.textContent='⏳';
-  fetch('/api/materials/'+fid+'/user',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({tags:tags,notes:notes})})
-  .then(function(r){return r.json()}).then(function(d){msg.textContent=d.ok?'✅':'❌'}).catch(function(){msg.textContent='❌'})
+  fetch('/api/materials/'+fid+'/user',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({tags:tags,notes:notes})}).then(function(r){return r.json()}).then(function(d){msg.textContent=d.ok?'✅':'❌'}).catch(function(){msg.textContent='❌'})
 }
 </script>
 </body>

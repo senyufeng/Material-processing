@@ -100,6 +100,7 @@
 (function(){var t=localStorage.getItem("theme")||"dark";document.documentElement.setAttribute("data-theme",t);document.getElementById("themeBtn").textContent=t==="light"?"☾":"☀"})();
 function toggleTheme(){var e=document.documentElement,c=e.getAttribute("data-theme")==="light"?"dark":"light";e.setAttribute("data-theme",c);localStorage.setItem("theme",c);document.getElementById("themeBtn").textContent=c==="light"?"☾":"☀"}
 var curPath='',curFid='';
+function hashCode(s){for(var i=0,h=0;i<s.length;i++)h=(h<<5)-h+s.charCodeAt(i),h|=0;return (h>>>0).toString(36)}
 function fj(url,opts){return fetch(url,opts||{}).then(function(r){if(!r.ok)throw Error('HTTP '+r.status);return r.json()})}
 
 /* ── Drag to resize panels ── */
@@ -144,7 +145,7 @@ function loadTree(){
 }
 function _rn(n,d){
   var pad=d*14,has=n.children&&n.children.length>0;
-  var id='t_'+n.path.replace(/[^a-zA-Z0-9]/g,'_');
+  var id='t_'+hashCode(n.path);
   var cnt=n.processed_count>0?' ('+n.processed_count+'/'+n.file_count+')':'';
   var h='<div class="tree-item" id="'+id+'" style="padding-left:'+(pad+16)+'px" onclick="selFolder(event,\''+n.path.replace(/'/g,"\\'")+'\')">';
   h+='<span class="arrow">'+(has?'▶':'')+'</span><span>📁 '+n.name+'</span><span class="count">'+cnt+'</span></div>';
