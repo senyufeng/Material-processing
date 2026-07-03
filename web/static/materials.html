@@ -8,10 +8,13 @@
 .app-shell { max-width: none; padding: 12px 16px 8px; }
 /* ── Layout ── */
 .ml-layout { display: flex; gap: 0; height: calc(100vh - 120px); min-height: 500px; }
-.tree-col { width: 210px; flex-shrink: 0; overflow-y: auto; border-right: 1px solid var(--border); background: var(--surface); border-radius: var(--rad) 0 0 var(--rad); padding: 8px 0; }
-.list-col { flex: 1; overflow-y: auto; background: var(--bg); }
-.detail-col { width: 0; overflow: hidden; flex-shrink: 0; transition: width .2s ease; }
-.detail-col.open { width: 480px; overflow-y: auto; border-left: 1px solid var(--border); background: var(--surface); border-radius: 0 var(--rad) var(--rad) 0; }
+.tree-col { width: 210px; min-width:140px; flex-shrink: 0; overflow-y: auto; overflow-x:hidden; background: var(--surface); border-radius: var(--rad) 0 0 var(--rad); padding: 8px 0; }
+.list-col { flex: 1; overflow-y: auto; background: var(--bg); min-width:200px; }
+.detail-col { width: 0; overflow: hidden; flex-shrink: 0; }
+.detail-col.open { width: 480px; min-width:300px; overflow-y: auto; background: var(--surface); border-radius: 0 var(--rad) var(--rad) 0; }
+.drag-handle { width: 5px; cursor: col-resize; background: transparent; flex-shrink: 0; transition: background .15s; position:relative; z-index:10; }
+.drag-handle:hover,.drag-handle.active { background: var(--accent); }
+.drag-handle::after { content:''; position:absolute; left:-3px; right:-3px; top:0; bottom:0; }
 /* Tree */
 .tree-item { display: flex; align-items: center; gap: 6px; padding: 5px 12px; cursor: pointer; font-size: 12px; color: var(--text-dim); border-left: 2px solid transparent; margin: 1px 0; white-space: nowrap; border-radius: 0 4px 4px 0; transition: background .1s,color .1s; }
 .tree-item:hover { background: var(--surface2); color: var(--text); }
@@ -110,7 +113,9 @@
 
 <div class="ml-layout">
   <div class="tree-col" id="treePanel"><div class="empty"><span class="big">📁</span>加载中…</div></div>
+  <div class="drag-handle" id="drag1" data-target="tree"></div>
   <div class="list-col" id="listPanel"><div class="empty"><span class="big">📂</span>选择左侧文件夹</div></div>
+  <div class="drag-handle" id="drag2" data-target="detail"></div>
   <div class="detail-col" id="detailPanel"><div class="detail-inner"></div></div>
 </div>
 </div>
@@ -120,6 +125,39 @@
 function toggleTheme(){var e=document.documentElement,c=e.getAttribute("data-theme")==="light"?"dark":"light";e.setAttribute("data-theme",c);localStorage.setItem("theme",c);document.getElementById("themeBtn").textContent=c==="light"?"☾":"☀"}
 var curPath='',curFid='';
 function fj(url,opts){return fetch(url,opts||{}).then(function(r){if(!r.ok)throw Error('HTTP '+r.status);return r.json()})}
+
+/* ── Drag to resize panels ── */
+(function(){
+  var drag=null,startX=0,startW=0,target=null;
+  function onDown(e){
+    var h=e.target.closest('.drag-handle');if(!h)return;
+    drag=h;drag.classList.add('active');
+    target=document.getElementById(h.dataset.target==='tree'?'treePanel':'detailPanel');
+    startX=e.clientX;startW=target.offsetWidth;
+    document.body.style.cursor='col-resize';document.body.style.userSelect='none';
+    e.preventDefault();
+  }
+  function onMove(e){
+    if(!drag)return;
+    var dx=e.clientX-startX,newW;
+    if(drag.dataset.target==='tree'){
+      newW=Math.max(140,Math.min(500,startW+dx));
+      target.style.width=newW+'px';
+    }else{
+      newW=Math.max(300,Math.min(900,startW-dx));
+      target.style.width=newW+'px';
+      if(!target.classList.contains('open')&&newW>0)target.classList.add('open');
+    }
+  }
+  function onUp(){
+    if(!drag)return;
+    drag.classList.remove('active');drag=null;target=null;
+    document.body.style.cursor='';document.body.style.userSelect='';
+  }
+  document.addEventListener('mousedown',onDown);
+  document.addEventListener('mousemove',onMove);
+  document.addEventListener('mouseup',onUp);
+})();
 
 /* ── Tree ── */
 function loadTree(){
