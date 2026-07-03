@@ -31,6 +31,11 @@ def stop_requested() -> bool:
     return Path(STOP_FILE).exists()
 
 
+def needs_processing(r: dict) -> bool:
+    """Video needs processing if stage is new, stage1_done, or talking_head."""
+    return r.get("stage") in ("new", "stage1_done", "talking_head")
+
+
 def clear_stop():
     try:
         Path(STOP_FILE).unlink(missing_ok=True)
@@ -67,7 +72,7 @@ async def cmd_process():
     cfg = load_config()
     delay = cfg["delay_between_items_ms"] / 1000
 
-    videos = [r for r in records if r["type"] == "video" and r["stage"] == "new"]
+    videos = [r for r in records if r["type"] == "video" and needs_processing(r)]
     images = [r for r in records if r["type"] == "image" and r["stage"] == "new"]
     info(f"PROCESS: {len(videos)} new videos + {len(images)} new images")
 
@@ -166,7 +171,7 @@ async def cmd_daemon():
             await asyncio.sleep(10)
             continue
 
-        videos = [r for r in records if r["type"] == "video" and r["stage"] == "new"]
+        videos = [r for r in records if r["type"] == "video" and needs_processing(r)]
         images = [r for r in records if r["type"] == "image" and r["stage"] == "new"]
         if not videos and not images:
             for _ in range(20):
@@ -209,7 +214,9 @@ async def _process_one(r: dict, store: Storage, cfg: dict):
     retry_max = cfg.get("retry_max", 3)
     presets = cfg.get("source_presets", {}).get(r.get("source_dir", ""), {})
     try:
-        if not presets.get("skip_stage1"):
+        # Skip stage1 if already done (items with stage1_done / talking_head)
+        stage1_done = r.get("is_talking_head") is not None
+        if not presets.get("skip_stage1") and not stage1_done:
             await process_stage1(r, store)
             await asyncio.sleep(0.5)
 
