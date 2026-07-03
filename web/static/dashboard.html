@@ -26,6 +26,7 @@
 <div class="panel">
   <div class="control-bar">
     <button class="btn" id="scanBtn" onclick="doScan()">扫描</button>
+    <button class="btn btn-sm" id="retryAllBtn" onclick="retryAll()" title="重置所有失败项">🔄 重试失败</button>
     <button class="btn btn-primary" id="toggleBtn" onclick="toggleRun()">开始</button>
     <span class="sep">|</span>
     <div class="delay-group">
@@ -65,6 +66,15 @@ function render(s){
   if(isRunning){tgl.textContent='停止';tgl.className='btn btn-danger';sc.disabled=true}else{tgl.textContent='开始';tgl.className='btn btn-primary';sc.disabled=false}
 }
 function toggleRun(){if(isRunning){fetchTO('/api/run/stop',{method:'POST'}).catch(function(){})}else{fetchTO('/api/run/process',{method:'POST'}).then(function(r){return r.json()}).then(function(d){if(!d.ok)alert(d.error||'启动失败')}).catch(function(){alert('请求超时')})}}
+function retryAll(){
+  var btn=document.getElementById('retryAllBtn');
+  btn.disabled=true;btn.textContent='⏳ 重置中…';
+  fetch('/api/materials/retry-all',{method:'POST'}).then(function(r){return r.json()}).then(function(d){
+    btn.textContent='✅ '+d.count+'条';
+    setTimeout(function(){btn.textContent='🔄 重试失败';btn.disabled=false},3000);
+    loadStatus();
+  }).catch(function(){btn.textContent='❌';btn.disabled=false});
+}
 function doScan(){fetchTO('/api/run/scan',{method:'POST'}).then(function(r){return r.json()}).catch(function(){})}
 function saveDelay(){var ms=parseInt(document.getElementById('delayInput').value)||2000;fetchTO('/api/config/delay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({delay_ms:ms})}).catch(function(){})}
 function loadStatus(){fetchTO('/api/status').then(function(r){return r.json()}).then(render).catch(function(){setTimeout(loadStatus,5000)})}

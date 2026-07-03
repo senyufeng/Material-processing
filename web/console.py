@@ -621,6 +621,34 @@ async def material_retry(file_id: str):
     return {"ok": True, "message": "已重置，Worker 将重新处理"}
 
 
+@app.post("/api/materials/retry-all")
+async def material_retry_all():
+    """Reset ALL abandoned/config_needed items back to new."""
+    idx_path = OUTPUT_ROOT / "index.json"
+    if not idx_path.exists():
+        return {"ok": False, "error": "index.json not found"}
+    try:
+        with open(idx_path, "r", encoding="utf-8") as f:
+            records = json.load(f)
+    except Exception:
+        return {"ok": False, "error": "cannot read index.json"}
+    count = 0
+    for r in records:
+        if r.get("stage") in ("abandoned", "config_needed"):
+            r["stage"] = "new"
+            r["error"] = None
+            r["retry_count"] = 0
+            count += 1
+    if count == 0:
+        return {"ok": True, "count": 0, "message": "没有需要重试的失败项"}
+    try:
+        with open(idx_path, "w", encoding="utf-8") as f:
+            json.dump(records, f, ensure_ascii=False, indent=2)
+    except Exception:
+        return {"ok": False, "error": "cannot write index.json"}
+    return {"ok": True, "count": count, "message": f"已重置 {count} 条失败项，Worker 将逐条重新处理"}
+
+
 @app.get("/api/materials/{file_id}/frames/{frame_name}")
 async def material_frame(file_id: str, frame_name: str):
     fp = OUTPUT_ROOT / "raw" / file_id / "frames" / frame_name

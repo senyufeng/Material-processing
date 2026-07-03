@@ -346,9 +346,8 @@ function saveUser(fid){
   .catch(function(){msg.textContent='❌ 网络错误'});
 }
 function retryItem(fid){
-  if(!confirm('确认重新处理此素材？'))return;
   fetch('/api/materials/'+fid+'/retry',{method:'POST'}).then(function(r){return r.json()}).then(function(d){
-    if(d.ok){closeDetail();alert('✅ 已重置，Worker 将重新处理')}else{alert('❌ '+d.error)}
+    if(d.ok){closeDetail()}else{alert('❌ '+d.error)}
   }).catch(function(){alert('❌ 网络错误')});
 }
 function closeDetail(){
