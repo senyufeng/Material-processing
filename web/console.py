@@ -800,6 +800,11 @@ async def materials_home():
     html = await _read_text_thread(str(STATIC_DIR / "materials.html"))
     return HTMLResponse(html or "<h1>materials.html not found</h1>")
 
+@app.get("/search")
+async def search_page():
+    html = await _read_text_thread(str(STATIC_DIR / "search.html"))
+    return HTMLResponse(html or "<h1>search.html not found</h1>")
+
 @app.get("/dashboard")
 async def dashboard():
     html = await _read_text_thread(str(STATIC_DIR / "dashboard.html"))
