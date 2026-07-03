@@ -37,6 +37,7 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 STOP_SIGNAL = SHARED_DIR / "stop.signal"
 STATUS_FILE = SHARED_DIR / "status.json"
 CONFIG_FILE = SHARED_DIR / "config.json"
+MIGRATE_SIGNAL = SHARED_DIR / "migrate.signal"
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -243,6 +244,21 @@ async def stop_processing():
     _save_json(STATUS_FILE, {"running": False, "phase": "stopping",
                              "file": None, "ts": time.time()})
     return {"ok": True, "message": "已发送停止信号"}
+
+
+@app.post("/api/migrate/start")
+async def migrate_start():
+    """Create migrate.signal — worker daemon picks it up and runs migrate.py."""
+    _touch(MIGRATE_SIGNAL)
+    return {"ok": True, "message": "迁移信号已发送，Worker 正在处理…"}
+
+
+@app.get("/api/migrate/status")
+async def migrate_status():
+    """Check if migration signal is still pending."""
+    if MIGRATE_SIGNAL.exists():
+        return {"running": True, "message": "迁移进行中…"}
+    return {"running": False, "message": "无迁移任务"}
 
 
 # Register BOTH endpoint names the frontend uses

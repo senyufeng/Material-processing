@@ -22,6 +22,7 @@ from app.utils.log import setup, info, warn, error
 
 STOP_FILE = "/shared/stop.signal"
 STATUS_FILE = "/shared/status.json"
+MIGRATE_FILE = "/shared/migrate.signal"
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────
@@ -121,6 +122,18 @@ async def cmd_daemon():
     last_scan = time.time()
 
     while True:
+        # ── Run migration if requested ──
+        if Path(MIGRATE_FILE).exists():
+            info("📦 Migration signal detected — running migrate.py...")
+            try:
+                from migrate import migrate as run_migrate
+                run_migrate()
+                Path(MIGRATE_FILE).unlink(missing_ok=True)
+                info("✅ Migration complete")
+            except Exception as exc:
+                error(f"Migration failed: {exc}")
+                Path(MIGRATE_FILE).unlink(missing_ok=True)
+
         # ── Pause while stopped ──
         if stop_requested():
             info("⏸  Stop signal active, pausing...")

@@ -91,6 +91,16 @@
   <div class="actions"><button class="btn btn-primary btn-sm" onclick="saveDelay()">保存</button></div>
 </div>
 
+<!-- 数据迁移 -->
+<div class="panel">
+  <div class="panel-header"><h3>📦 数据迁移 (v1 → v2)</h3></div>
+  <p style="font-size:12px;color:var(--text-dim);margin-bottom:10px">将旧格式索引数据迁移到 SQLite 全文搜索索引。旧文件保留不动，可重复执行。</p>
+  <div class="actions">
+    <button class="btn btn-primary btn-sm" id="migrateBtn" onclick="doMigrate()">开始迁移</button>
+    <span id="migrateMsg" style="font-size:11px;color:var(--text-dim);margin-left:8px"></span>
+  </div>
+</div>
+
 </div>
 </div>
 
@@ -132,6 +142,18 @@ function savePaths(){fj('/api/config/paths',{method:'PUT',headers:{'Content-Type
 function saveScan(){fj('/api/config/scan',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({auto_scan_enabled:document.getElementById('autoScanEnabled').value==='1',auto_scan_interval_minutes:parseInt(document.getElementById('autoScanInterval').value)||30})}).then(function(){toast('扫描设置已保存',true)}).catch(function(){toast('保存失败',false)})}
 function saveDelay(){fj('/api/config/delay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({delay_ms:parseInt(document.getElementById('delayMs').value)||2000})}).then(function(){toast('间隔已保存',true)}).catch(function(){toast('保存失败',false)})}
 
+function doMigrate(){
+  var btn=document.getElementById('migrateBtn'),msg=document.getElementById('migrateMsg');
+  btn.disabled=true;btn.textContent='⏳ 迁移中…';msg.textContent='';
+  fetch('/api/migrate/start',{method:'POST'}).then(function(r){return r.json()}).then(function(d){
+    msg.textContent='✅ '+d.message;
+    var poll=setInterval(function(){
+      fetch('/api/migrate/status').then(function(r){return r.json()}).then(function(s){
+        if(!s.running){clearInterval(poll);msg.textContent='✅ 迁移完成!';btn.disabled=false;btn.textContent='开始迁移'}
+      })
+    },3000)
+  }).catch(function(){msg.textContent='❌ 启动失败';btn.disabled=false;btn.textContent='开始迁移'})
+}
 loadConfig()
 </script>
 </body>
