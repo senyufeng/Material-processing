@@ -702,93 +702,121 @@ async def search_materials(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=5, le=100),
 ):
-    records = await _read_json_thread(str(OUTPUT_ROOT / "index.json")) or []
-    # Pre-load user data cache
-    user_cache: dict[str, dict] = {}
-    user_dir = OUTPUT_ROOT / "user"
-    if user_dir.exists():
-        for uf in user_dir.iterdir():
-            if uf.suffix == ".json":
-                try:
-                    user_cache[uf.stem] = json.loads(uf.read_text(encoding="utf-8"))
-                except Exception:
-                    pass
+    db_path = str(OUTPUT_ROOT / "index.db")
+    if not os.path.exists(db_path):
+        # Fallback: no SQLite yet, return empty
+        return {"total": 0, "results": [], "message": "index.db not found — run migration first"}
 
-    results = []
-    for r in records:
-        if source and r.get("source_dir", "") != source:       continue
-        if stage  and r.get("stage", "") != stage:              continue
-        if is_talking == "yes" and not r.get("is_talking_head"): continue
-        if is_talking == "no"  and r.get("is_talking_head"):    continue
-        if is_talking == "image" and r.get("type", "") != "image": continue
-        if file_type and r.get("type", "") != file_type:        continue
+    loop = asyncio.get_running_loop()
 
-        # User field filters
-        uf = user_cache.get(r["file_id"], {})
-        if favorite == "1" and not uf.get("favorite"):          continue
-        if group_id and uf.get("group_id", "") != group_id:     continue
-        if tags:
-            want = set(t.lower() for t in tags.split(",") if t.strip())
-            have = set(t.lower() for t in (uf.get("tags") or []))
-            if not want.issubset(have):                          continue
+    def _db_search():
+        import sqlite3
+        conn = sqlite3.connect(db_path)
+        conn.row_factory = sqlite3.Row
+        where = []
+        params = []
 
-        # Keyword: search filename + clothing
-        if keyword:
-            kw = keyword.lower()
-            clothing = r.get("clothing") or {}
-            c_text = " ".join([clothing.get("description", ""),
-                               " ".join(clothing.get("keywords", []))]).lower()
-            if kw not in r.get("filename", "").lower() and kw not in c_text:
-                continue
+        # FTS5 full-text search
+        use_fts = bool(q and q.strip())
+        if use_fts:
+            safe = "".join(c for c in q if c.isalnum() or c in " _-*")
+            if safe.strip():
+                where.append("items_fts MATCH ?")
+                params.append(safe)
 
-        # Full-text: search summaries
-        if q:
-            ql = q.lower()
-            sp = OUTPUT_ROOT / "summaries" / f"{r['file_id']}.md"
-            if not sp.exists():
-                continue
-            try:
-                if ql not in sp.read_text(encoding="utf-8", errors="replace").lower():
-                    continue
-            except Exception:
-                continue
-
-        # Material type: read from raw/ vlm_content.json
+        # Scalar filters
+        if source:
+            where.append("items.source_dir = ?"); params.append(source)
+        if stage:
+            where.append("items.stage = ?"); params.append(stage)
+        if is_talking == "yes":
+            where.append("items.is_talking_head = 1")
+        elif is_talking == "no":
+            where.append("items.is_talking_head = 0")
+        elif is_talking == "image":
+            where.append("items.type = 'image'")
+        if file_type:
+            where.append("items.type = ?"); params.append(file_type)
         if material_type:
-            vp = OUTPUT_ROOT / "raw" / r["file_id"] / "vlm_content.json"
-            mt = ""
-            if vp.exists():
-                try:
-                    vd = json.loads(vp.read_text(encoding="utf-8"))
-                    parsed = (vd.get("normalized", {}) or {}).get("result", {}) or {}
-                    mt = (parsed.get("material_type") or "").lower()
-                except Exception:
-                    pass
-            if material_type.lower() not in mt:
-                continue
-
-        # Has transcript
+            where.append("items.material_type = ?"); params.append(material_type)
         if has_transcript == "1":
-            ap = OUTPUT_ROOT / "raw" / r["file_id"] / "asr.json"
-            if not ap.exists():
-                continue
+            where.append("items.transcript != ''")
+        if favorite == "1":
+            where.append("items.favorite = 1")
+        if group_id:
+            where.append("items.group_id = ?"); params.append(group_id)
+        if tags:
+            for t in tags.split(","):
+                t = t.strip()
+                if t:
+                    where.append("items.tags LIKE ?"); params.append(f"%{t}%")
 
+        # Keyword: filename + clothing (not FTS, simple LIKE)
+        if keyword and not use_fts:
+            kw = f"%{keyword}%"
+            where.append("(items.filename LIKE ? OR items.clothing_text LIKE ? OR items.clothing_kw LIKE ?)")
+            params.extend([kw, kw, kw])
+
+        clause = " AND ".join(where) if where else "1=1"
+
+        if use_fts:
+            sql = f"""SELECT items.* FROM items_fts
+                       JOIN items ON items_fts.rowid = items.rowid
+                       WHERE items_fts MATCH ? AND {clause.replace('items_fts MATCH ? AND ', '')}
+                       ORDER BY rank LIMIT ? OFFSET ?"""
+            # Rebuild: MATCH param + WHERE params + LIMIT + OFFSET
+            match_param = params[0]
+            where_params = params[1:]
+            params_all = [match_param] + where_params + [page_size, (page - 1) * page_size]
+            # Need to reconstruct SQL properly
+            if where_params:
+                sql = f"""SELECT items.* FROM items_fts
+                           JOIN items ON items_fts.rowid = items.rowid
+                           WHERE items_fts MATCH ? AND {" AND ".join(where[1:])}
+                           ORDER BY rank LIMIT ? OFFSET ?"""
+                params_all = [match_param] + where_params + [page_size, (page - 1) * page_size]
+            else:
+                sql = f"""SELECT items.* FROM items_fts
+                           JOIN items ON items_fts.rowid = items.rowid
+                           WHERE items_fts MATCH ?
+                           ORDER BY rank LIMIT ? OFFSET ?"""
+                params_all = [match_param, page_size, (page - 1) * page_size]
+
+            rows = conn.execute(sql, params_all).fetchall()
+            total_row = conn.execute(
+                f"SELECT COUNT(*) as cnt FROM items_fts JOIN items ON items_fts.rowid = items.rowid WHERE items_fts MATCH ?{' AND '+clause.replace('items_fts MATCH ? AND ','') if where_params else ''}",
+                [match_param] + where_params
+            ).fetchone()
+        else:
+            sql = f"SELECT * FROM items WHERE {clause} ORDER BY updated_at DESC LIMIT ? OFFSET ?"
+            rows = conn.execute(sql, params + [page_size, (page - 1) * page_size]).fetchall()
+            total_row = conn.execute(f"SELECT COUNT(*) as cnt FROM items WHERE {clause}", params).fetchone()
+
+        conn.close()
+        return rows, total_row["cnt"] if total_row else 0
+
+    rows, total = await loop.run_in_executor(None, _db_search)
+    results = []
+    for r in rows:
+        d = dict(r)
+        clothing = {}
+        if d.get("clothing_text"):
+            clothing = {"description": d["clothing_text"],
+                        "keywords": d["clothing_kw"].split() if d.get("clothing_kw") else []}
         results.append({
-            "file_id": r["file_id"], "filename": r["filename"],
-            "path": r["path"], "type": r["type"],
-            "source_dir": r.get("source_dir", ""),
-            "stage": r.get("stage", "new"),
-            "is_talking_head": r.get("is_talking_head"),
-            "clothing": r.get("clothing"), "error": r.get("error"),
-            "processed": r.get("stage") in ("asr_done", "content_done", "done", "image"),
-            "tags": uf.get("tags", []),
-            "favorite": uf.get("favorite", False),
+            "file_id": d["file_id"], "filename": d["filename"],
+            "path": d["path"], "type": d["type"],
+            "source_dir": d.get("source_dir", ""),
+            "stage": d.get("stage", "new"),
+            "is_talking_head": bool(d.get("is_talking_head")),
+            "clothing": clothing,
+            "error": d.get("error"),
+            "processed": d.get("stage") in ("asr_done", "content_done", "done", "image"),
+            "tags": d.get("tags", "").split() if d.get("tags") else [],
+            "favorite": bool(d.get("favorite")),
         })
 
-    total = len(results)
-    start = (page - 1) * page_size
-    return {"total": total, "page": page, "page_size": page_size,
-            "results": results[start:start + page_size]}
+    return {"total": total, "page": page, "page_size": page_size, "results": results}
 
 
 # ═══════════════════════════════════════════════════════════════════════════
