@@ -166,18 +166,23 @@ async def get_status() -> dict:
     records = await _read_json_thread(str(OUTPUT_ROOT / "index.json")) or []
     c = Counter(r.get("stage", "unknown") for r in records)
 
+    # Pending = new + in-progress (stage1_done, talking_head)
+    pending = c.get("new", 0) + c.get("stage1_done", 0) + c.get("talking_head", 0)
+
     cfg = get_config()
     return {
         "total": len(records),
         "videos": sum(1 for r in records if r["type"] == "video"),
         "images": sum(1 for r in records if r["type"] == "image"),
-        "processed": c.get("asr_done", 0) + c.get("content_done", 0) + c.get("done", 0),
+        "processed": c.get("asr_done", 0) + c.get("content_done", 0) + c.get("done", 0) + c.get("image", 0),
         "stage_new": c.get("new", 0),
+        "pending": pending,
         "asr_done": c.get("asr_done", 0),
         "content_done": c.get("content_done", 0),
         "done": c.get("done", 0),
         "abandoned": c.get("abandoned", 0) + c.get("config_needed", 0),
         "config_needed": c.get("config_needed", 0),
+        "stage_counts": dict(c.most_common()),
         "recent_logs": logs,
         "running": running,
         "current_phase": worker_status.get("phase") or parsed["current_phase"],
