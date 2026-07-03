@@ -593,6 +593,34 @@ async def material_user_update(file_id: str, body: dict):
     return {"ok": True, "user": current}
 
 
+@app.post("/api/materials/{file_id}/retry")
+async def material_retry(file_id: str):
+    """Reset a failed item back to new so the worker reprocesses it."""
+    idx_path = OUTPUT_ROOT / "index.json"
+    if not idx_path.exists():
+        return {"ok": False, "error": "index.json not found"}
+    try:
+        with open(idx_path, "r", encoding="utf-8") as f:
+            records = json.load(f)
+    except Exception:
+        return {"ok": False, "error": "cannot read index.json"}
+    found = None
+    for r in records:
+        if r.get("file_id") == file_id:
+            found = r; break
+    if not found:
+        return {"ok": False, "error": "file_id not found"}
+    found["stage"] = "new"
+    found["error"] = None
+    found["retry_count"] = 0
+    try:
+        with open(idx_path, "w", encoding="utf-8") as f:
+            json.dump(records, f, ensure_ascii=False, indent=2)
+    except Exception:
+        return {"ok": False, "error": "cannot write index.json"}
+    return {"ok": True, "message": "已重置，Worker 将重新处理"}
+
+
 @app.get("/api/materials/{file_id}/frames/{frame_name}")
 async def material_frame(file_id: str, frame_name: str):
     fp = OUTPUT_ROOT / "raw" / file_id / "frames" / frame_name

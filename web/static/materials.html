@@ -226,8 +226,12 @@ function openDetail(fid,ev){
     if(d.duration)h+='<span class="chip">⏱ '+d.duration+'s</span>';
     if(d.width)h+='<span class="chip">📐 '+d.width+'×'+d.height+'</span>';
     h+='<span class="chip">📂 '+d.source_dir+'</span>';
-    if(d.stage&&d.stage!=='new')h+='<span class="chip">'+d.stage+'</span>';
+    if(d.stage&&d.stage!=='new'&&d.stage!=='done')h+='<span class="chip" style="background:rgba(248,81,73,.12);color:var(--red)">'+d.stage+'</span>';
+    else if(d.stage==='done')h+='<span class="chip" style="background:rgba(63,185,80,.12);color:var(--green)">✅ 完成</span>';
+    if(d.error)h+='<span class="chip" style="background:rgba(248,81,73,.12);color:var(--red)" title="'+esc(d.error)+'">⚠ '+esc(d.error.substring(0,30))+'</span>';
     h+='</div>';
+    var failed=d.stage==='abandoned'||d.stage==='config_needed'||d.error;
+    if(failed)h+='<div style="margin:8px 0"><button class="btn btn-sm" style="background:var(--accent);color:#000;font-weight:600" onclick="retryItem(\''+fid+'\')">🔄 重新处理</button></div>';
 
     /* ── Video ── */
     if(d.type==='video'){
@@ -340,6 +344,12 @@ function saveUser(fid){
   fetch('/api/materials/'+fid+'/user',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({tags:tags,notes:notes})})
   .then(function(r){return r.json()}).then(function(d){msg.textContent=d.ok?'✅ 已保存':'❌ '+(d.error||'失败')})
   .catch(function(){msg.textContent='❌ 网络错误'});
+}
+function retryItem(fid){
+  if(!confirm('确认重新处理此素材？'))return;
+  fetch('/api/materials/'+fid+'/retry',{method:'POST'}).then(function(r){return r.json()}).then(function(d){
+    if(d.ok){closeDetail();alert('✅ 已重置，Worker 将重新处理')}else{alert('❌ '+d.error)}
+  }).catch(function(){alert('❌ 网络错误')});
 }
 function closeDetail(){
   document.getElementById('detailPanel').classList.remove('open');
