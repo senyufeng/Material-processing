@@ -629,11 +629,26 @@ async def search_materials(
     stage: str = Query(default=""),
     is_talking: str = Query(default=""),
     keyword: str = Query(default=""),
+    material_type: str = Query(default=""),
+    file_type: str = Query(default=""),
+    has_transcript: str = Query(default=""),
+    tags: str = Query(default=""),
+    favorite: str = Query(default=""),
+    group_id: str = Query(default=""),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=5, le=100),
 ):
     records = await _read_json_thread(str(OUTPUT_ROOT / "index.json")) or []
-    loop = asyncio.get_running_loop()
+    # Pre-load user data cache
+    user_cache: dict[str, dict] = {}
+    user_dir = OUTPUT_ROOT / "user"
+    if user_dir.exists():
+        for uf in user_dir.iterdir():
+            if uf.suffix == ".json":
+                try:
+                    user_cache[uf.stem] = json.loads(uf.read_text(encoding="utf-8"))
+                except Exception:
+                    pass
 
     results = []
     for r in records:
@@ -641,7 +656,19 @@ async def search_materials(
         if stage  and r.get("stage", "") != stage:              continue
         if is_talking == "yes" and not r.get("is_talking_head"): continue
         if is_talking == "no"  and r.get("is_talking_head"):    continue
+        if is_talking == "image" and r.get("type", "") != "image": continue
+        if file_type and r.get("type", "") != file_type:        continue
 
+        # User field filters
+        uf = user_cache.get(r["file_id"], {})
+        if favorite == "1" and not uf.get("favorite"):          continue
+        if group_id and uf.get("group_id", "") != group_id:     continue
+        if tags:
+            want = set(t.lower() for t in tags.split(",") if t.strip())
+            have = set(t.lower() for t in (uf.get("tags") or []))
+            if not want.issubset(have):                          continue
+
+        # Keyword: search filename + clothing
         if keyword:
             kw = keyword.lower()
             clothing = r.get("clothing") or {}
@@ -650,13 +677,36 @@ async def search_materials(
             if kw not in r.get("filename", "").lower() and kw not in c_text:
                 continue
 
+        # Full-text: search summaries
         if q:
             ql = q.lower()
             sp = OUTPUT_ROOT / "summaries" / f"{r['file_id']}.md"
-            def _match():
-                if not sp.exists(): return False
-                return ql in sp.read_text(encoding="utf-8", errors="replace").lower()
-            if not await loop.run_in_executor(None, _match):
+            if not sp.exists():
+                continue
+            try:
+                if ql not in sp.read_text(encoding="utf-8", errors="replace").lower():
+                    continue
+            except Exception:
+                continue
+
+        # Material type: read from raw/ vlm_content.json
+        if material_type:
+            vp = OUTPUT_ROOT / "raw" / r["file_id"] / "vlm_content.json"
+            mt = ""
+            if vp.exists():
+                try:
+                    vd = json.loads(vp.read_text(encoding="utf-8"))
+                    parsed = (vd.get("normalized", {}) or {}).get("result", {}) or {}
+                    mt = (parsed.get("material_type") or "").lower()
+                except Exception:
+                    pass
+            if material_type.lower() not in mt:
+                continue
+
+        # Has transcript
+        if has_transcript == "1":
+            ap = OUTPUT_ROOT / "raw" / r["file_id"] / "asr.json"
+            if not ap.exists():
                 continue
 
         results.append({
@@ -666,7 +716,9 @@ async def search_materials(
             "stage": r.get("stage", "new"),
             "is_talking_head": r.get("is_talking_head"),
             "clothing": r.get("clothing"), "error": r.get("error"),
-            "processed": r.get("stage") in ("asr_done", "content_done", "image"),
+            "processed": r.get("stage") in ("asr_done", "content_done", "done", "image"),
+            "tags": uf.get("tags", []),
+            "favorite": uf.get("favorite", False),
         })
 
     total = len(results)

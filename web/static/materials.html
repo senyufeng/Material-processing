@@ -83,11 +83,26 @@
   </nav><button class="theme-btn" id="themeBtn" onclick="toggleTheme()" title="切换深色/浅色">☀</button></div>
 </div>
 
-<div class="search-bar" style="margin-bottom:10px">
-  <input id="searchInput" placeholder="搜索素材…" onkeydown="if(event.key==='Enter')doSearch()">
+<div class="search-bar" style="margin-bottom:10px;flex-wrap:wrap">
+  <input id="searchInput" placeholder="搜索素材…" onkeydown="if(event.key==='Enter')doSearch()" style="max-width:200px">
   <select id="sourceFilter" onchange="doSearch()"><option value="">全部来源</option></select>
   <select id="stageFilter" onchange="doSearch()">
-    <option value="">全部状态</option><option value="asr_done">口播+ASR</option><option value="content_done">内容完成</option><option value="new">待处理</option><option value="abandoned">已放弃</option>
+    <option value="">全部状态</option><option value="done">已完成</option><option value="asr_done">口播+ASR</option><option value="content_done">内容完成</option><option value="new">待处理</option><option value="abandoned">已放弃</option>
+  </select>
+  <select id="talkFilter" onchange="doSearch()">
+    <option value="">全部分类</option><option value="yes">🎙 口播</option><option value="no">📺 非口播</option><option value="image">🖼 图片</option>
+  </select>
+  <select id="typeFilter" onchange="doSearch()">
+    <option value="">全部类型</option><option value="视频">视频</option><option value="图片">图片</option>
+  </select>
+  <select id="mtFilter" onchange="doSearch()">
+    <option value="">素材类型</option><option value="产品素材">产品素材</option><option value="场景素材">场景素材</option><option value="情景素材">情景素材</option>
+  </select>
+  <select id="tsFilter" onchange="doSearch()">
+    <option value="">转写</option><option value="1">有转写</option>
+  </select>
+  <select id="favFilter" onchange="doSearch()">
+    <option value="">收藏</option><option value="1">⭐ 已收藏</option>
   </select>
   <button class="btn btn-sm" onclick="doSearch()">🔍</button>
   <span class="scount" id="searchCount"></span>
@@ -143,9 +158,11 @@ function loadFiles(path){
         var icon=f.type==='video'?'🎬':'🖼',sc=f.processed?'stage-ok':'stage-new',st=f.processed?'✅ 完成':'⏳ 待处理';
         if(f.stage==='abandoned'){sc='stage-fail';st='🚫 放弃'}
         var talk=f.is_talking_head?'🎙 ':'',cloth=(f.clothing||{}).description||f.source_dir||'';
+        var tags=(f.tags||[]).length>0?' 🏷':'';
+        if(f.favorite)tags=' ⭐'+tags;
         h+='<div class="file-row" data-fid="'+f.file_id+'" onclick="openDetail(\''+f.file_id+'\',event)">';
         h+='<span class="icon">'+icon+'</span><span class="name">'+talk+f.filename+'</span>';
-        h+='<span class="meta">'+(cloth.length>24?cloth.substring(0,24)+'…':cloth)+'</span>';
+        h+='<span class="meta">'+(cloth.length>24?cloth.substring(0,24)+'…':cloth)+tags+'</span>';
         h+='<span class="stage '+sc+'">'+st+'</span></div>'
       })
     }
@@ -295,7 +312,12 @@ function closeDetail(){
 /* ── Search ── */
 function doSearch(){
   var q=document.getElementById('searchInput').value,s=document.getElementById('sourceFilter').value,st=document.getElementById('stageFilter').value;
-  var p=new URLSearchParams();if(q)p.set('q',q);if(s)p.set('source',s);if(st)p.set('stage',st);p.set('page_size','50');
+  var tk=document.getElementById('talkFilter').value,ft=document.getElementById('typeFilter').value;
+  var mt=document.getElementById('mtFilter').value,ts=document.getElementById('tsFilter').value;
+  var fv=document.getElementById('favFilter').value;
+  var p=new URLSearchParams();if(q)p.set('q',q);if(s)p.set('source',s);if(st)p.set('stage',st);
+  if(tk)p.set('is_talking',tk);if(ft)p.set('file_type',ft);if(mt)p.set('material_type',mt);
+  if(ts)p.set('has_transcript',ts);if(fv)p.set('favorite',fv);p.set('page_size','50');
   fj('/api/search?'+p.toString()).then(function(d){
     document.getElementById('searchCount').textContent='共 '+d.total+' 条';
     var h='<div class="list-header"><span class="th"></span><span class="th">搜索结果</span><span class="th">来源</span><span class="th" style="text-align:right">状态</span></div>';
@@ -305,9 +327,11 @@ function doSearch(){
         var icon=f.type==='video'?'🎬':'🖼',sc=f.processed?'stage-ok':'stage-new',st=f.processed?'✅ 完成':'⏳ 待处理';
         if(f.stage==='abandoned'){sc='stage-fail';st='🚫 放弃'}
         var talk=f.is_talking_head?'🎙 ':'',cloth=(f.clothing||{}).description||f.source_dir||'';
+        var tags=(f.tags||[]).length>0?' 🏷':'';
+        if(f.favorite)tags=' ⭐'+tags;
         h+='<div class="file-row" data-fid="'+f.file_id+'" onclick="openDetail(\''+f.file_id+'\',event)">';
         h+='<span class="icon">'+icon+'</span><span class="name">'+talk+f.filename+'</span>';
-        h+='<span class="meta">'+(cloth.length>24?cloth.substring(0,24)+'…':cloth)+'</span>';
+        h+='<span class="meta">'+(cloth.length>24?cloth.substring(0,24)+'…':cloth)+tags+'</span>';
         h+='<span class="stage '+sc+'">'+st+'</span></div>'
       })
     }
