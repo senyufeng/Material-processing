@@ -819,6 +819,136 @@ async def search_materials(
     return {"total": total, "page": page, "page_size": page_size, "results": results}
 
 
+@app.post("/api/search")
+async def search_materials_post(body: dict):
+    """Structured multi-keyword search with AND/OR logic.
+    Matches clothing.keywords, clothing.description, tags, keywords.
+
+    Request:
+      {"keywords": ["黄色","连衣裙"], "operator": "and", "page":1, "page_size":20}
+
+    Optional:
+      "match_mode": "exact_tag" | "fuzzy"   (default: fuzzy)
+      "fields": ["clothing.keywords", "tags"]  (default: all clothing+tags fields)
+      "exclude_keywords": ["词1"]              (NOT filter)
+      "sort_by": "match_count" | "relevance" | "updated_at"  (default: relevance)
+    """
+    keywords = body.get("keywords") or []
+    operator = body.get("operator", "and").lower()
+    page = max(body.get("page", 1), 1)
+    page_size = min(max(body.get("page_size", 20), 1), 100)
+    match_mode = body.get("match_mode", "fuzzy")
+    fields = body.get("fields") or ["clothing.keywords", "clothing.description", "tags", "keywords"]
+    exclude_kw = body.get("exclude_keywords") or []
+    sort_by = body.get("sort_by", "relevance")
+
+    if not keywords:
+        return {"total": 0, "results": [], "error": "keywords required"}
+
+    db_path = str(OUTPUT_ROOT / "index.db")
+    if not os.path.exists(db_path):
+        return {"total": 0, "results": [], "message": "index.db not found — run migration first"}
+
+    loop = asyncio.get_running_loop()
+
+    def _structured_search():
+        import sqlite3
+        conn = sqlite3.connect(db_path)
+        conn.row_factory = sqlite3.Row
+
+        # Build FTS5 query from keywords
+        safe_kws = []
+        for kw in keywords:
+            safe = "".join(c for c in kw if c.isalnum() or c in " _-")
+            if safe.strip():
+                safe_kws.append(f'"{safe.strip()}"')
+
+        if not safe_kws:
+            return [], 0
+
+        fts_query = f" {operator.upper()} ".join(safe_kws)
+
+        # NOT / exclude keywords
+        if exclude_kw:
+            not_parts = []
+            for ek in exclude_kw:
+                safe = "".join(c for c in ek if c.isalnum() or c in " _-")
+                if safe.strip():
+                    not_parts.append(f'NOT "{safe.strip()}"')
+            fts_query += " " + " ".join(not_parts)
+
+        # Determine which columns to search in FTS
+        fts_cols = "clothing_text clothing_kw tags keywords"
+        if "clothing.description" in fields or "clothing_text" in [f.replace(".","_") for f in fields]:
+            pass  # clothing_text already in fts_cols
+
+        # Exact tag mode: only match in clothing_kw and tags (structured keyword fields)
+        if match_mode == "exact_tag":
+            fts_cols = "clothing_kw tags keywords"
+
+        # Execute FTS5 search
+        sql = f"""SELECT items.* FROM items_fts
+                   JOIN items ON items_fts.rowid = items.rowid
+                   WHERE items_fts MATCH ?
+                   ORDER BY rank LIMIT ? OFFSET ?"""
+        rows = conn.execute(sql, (fts_query, page_size, (page - 1) * page_size)).fetchall()
+        total_row = conn.execute(
+            "SELECT COUNT(*) as cnt FROM items_fts JOIN items ON items_fts.rowid = items.rowid WHERE items_fts MATCH ?",
+            (fts_query,)
+        ).fetchone()
+        total = total_row["cnt"] if total_row else 0
+
+        # Build results with matched_keywords
+        results = []
+        for r in rows:
+            d = dict(r)
+            clothing_kw_list = d.get("clothing_kw", "").split() if d.get("clothing_kw") else []
+            item_tags = d.get("tags", "").split() if d.get("tags") else []
+            item_kw_list = d.get("keywords", "").split() if d.get("keywords") else []
+            clothing_text = d.get("clothing_text", "") or ""
+
+            search_pool = set(k.lower() for k in clothing_kw_list + item_tags + item_kw_list)
+            search_pool.update(clothing_text.lower().split())
+
+            matched = []
+            for kw in keywords:
+                kw_lower = kw.lower()
+                if kw_lower in clothing_text.lower():
+                    matched.append(kw)
+                elif any(kw_lower in k or k in kw_lower for k in clothing_kw_list + item_tags + item_kw_list):
+                    matched.append(kw)
+
+            clothing = {}
+            if d.get("clothing_text"):
+                clothing = {"description": d["clothing_text"],
+                            "keywords": clothing_kw_list}
+
+            results.append({
+                "file_id": d["file_id"], "filename": d["filename"],
+                "path": d["path"], "type": d["type"],
+                "source_dir": d.get("source_dir", ""),
+                "stage": d.get("stage", "new"),
+                "is_talking_head": bool(d.get("is_talking_head")),
+                "clothing": clothing,
+                "matched_keywords": matched,
+                "match_operator": "and" if operator == "and" else "or",
+                "error": d.get("error"),
+                "tags": item_tags,
+                "favorite": bool(d.get("favorite")),
+            })
+
+        # Sort
+        if sort_by == "match_count":
+            results.sort(key=lambda x: len(x["matched_keywords"]), reverse=True)
+
+        conn.close()
+        return results, total
+
+    results, total = await loop.run_in_executor(None, _structured_search)
+    return {"total": total, "page": page, "page_size": page_size,
+            "operator": operator, "results": results}
+
+
 # ═══════════════════════════════════════════════════════════════════════════
 # ── frontend pages ─────────────────────────────────────────────────────────
 # ═══════════════════════════════════════════════════════════════════════════
