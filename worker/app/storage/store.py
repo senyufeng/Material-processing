@@ -70,6 +70,9 @@ class Storage:
                 tags, notes,
                 content='items', content_rowid='rowid'
             );
+            CREATE VIRTUAL TABLE IF NOT EXISTS search_trigram USING fts5(
+                file_id UNINDEXED, search_text, tokenize='trigram'
+            );
             CREATE TRIGGER IF NOT EXISTS items_ai AFTER INSERT ON items BEGIN
                 INSERT INTO items_fts(rowid, filename, clothing_text, clothing_kw,
                     transcript, products, scene, keywords, description, tags, notes)
@@ -98,7 +101,73 @@ class Storage:
                     new.transcript, new.products, new.scene, new.keywords,
                     new.description, new.tags, new.notes);
             END;
+            CREATE TRIGGER IF NOT EXISTS items_search_trigram_ai
+            AFTER INSERT ON items BEGIN
+                INSERT INTO search_trigram(file_id, search_text)
+                VALUES (new.file_id,
+                    COALESCE(new.filename, '') || char(10) ||
+                    COALESCE(new.path, '') || char(10) ||
+                    COALESCE(new.source_dir, '') || char(10) ||
+                    COALESCE(new.clothing_text, '') || char(10) ||
+                    COALESCE(new.clothing_kw, '') || char(10) ||
+                    COALESCE(new.transcript, '') || char(10) ||
+                    COALESCE(new.material_type, '') || char(10) ||
+                    COALESCE(new.products, '') || char(10) ||
+                    COALESCE(new.scene, '') || char(10) ||
+                    COALESCE(new.keywords, '') || char(10) ||
+                    COALESCE(new.description, '') || char(10) ||
+                    COALESCE(new.tags, '') || char(10) ||
+                    COALESCE(new.notes, '')
+                );
+            END;
+            CREATE TRIGGER IF NOT EXISTS items_search_trigram_ad
+            AFTER DELETE ON items BEGIN
+                DELETE FROM search_trigram WHERE file_id = old.file_id;
+            END;
+            CREATE TRIGGER IF NOT EXISTS items_search_trigram_au
+            AFTER UPDATE ON items BEGIN
+                DELETE FROM search_trigram WHERE file_id = old.file_id;
+                INSERT INTO search_trigram(file_id, search_text)
+                VALUES (new.file_id,
+                    COALESCE(new.filename, '') || char(10) ||
+                    COALESCE(new.path, '') || char(10) ||
+                    COALESCE(new.source_dir, '') || char(10) ||
+                    COALESCE(new.clothing_text, '') || char(10) ||
+                    COALESCE(new.clothing_kw, '') || char(10) ||
+                    COALESCE(new.transcript, '') || char(10) ||
+                    COALESCE(new.material_type, '') || char(10) ||
+                    COALESCE(new.products, '') || char(10) ||
+                    COALESCE(new.scene, '') || char(10) ||
+                    COALESCE(new.keywords, '') || char(10) ||
+                    COALESCE(new.description, '') || char(10) ||
+                    COALESCE(new.tags, '') || char(10) ||
+                    COALESCE(new.notes, '')
+                );
+            END;
         """)
+        item_count = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
+        trigram_count = conn.execute("SELECT COUNT(*) FROM search_trigram").fetchone()[0]
+        if item_count != trigram_count:
+            conn.execute("DELETE FROM search_trigram")
+            conn.execute("""
+                INSERT INTO search_trigram(file_id, search_text)
+                SELECT file_id,
+                    COALESCE(filename, '') || char(10) ||
+                    COALESCE(path, '') || char(10) ||
+                    COALESCE(source_dir, '') || char(10) ||
+                    COALESCE(clothing_text, '') || char(10) ||
+                    COALESCE(clothing_kw, '') || char(10) ||
+                    COALESCE(transcript, '') || char(10) ||
+                    COALESCE(material_type, '') || char(10) ||
+                    COALESCE(products, '') || char(10) ||
+                    COALESCE(scene, '') || char(10) ||
+                    COALESCE(keywords, '') || char(10) ||
+                    COALESCE(description, '') || char(10) ||
+                    COALESCE(tags, '') || char(10) ||
+                    COALESCE(notes, '')
+                FROM items
+            """)
+            conn.commit()
 
     def upsert_db(self, record: dict):
         """Insert or update one record in SQLite. Also writes item.json."""

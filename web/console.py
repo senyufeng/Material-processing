@@ -686,6 +686,286 @@ async def material_video(file_id: str):
 # ── API: search ────────────────────────────────────────────────────────────
 # ═══════════════════════════════════════════════════════════════════════════
 
+SEARCH_COLUMNS = (
+    "filename", "path", "source_dir", "clothing_text", "clothing_kw",
+    "transcript", "material_type", "products", "scene", "keywords",
+    "description", "tags", "notes",
+)
+TRIGRAM_MIN_CHARS = 3
+SEARCH_STOPWORDS = (
+    "素材", "视频", "图片", "照片", "片段", "画面", "内容",
+    "的", "地", "得", "一个", "一段", "一些", "有关", "关于", "相关",
+)
+TRIGRAM_SEARCH_SQL = """
+COALESCE({prefix}.filename, '') || char(10) ||
+COALESCE({prefix}.path, '') || char(10) ||
+COALESCE({prefix}.source_dir, '') || char(10) ||
+COALESCE({prefix}.clothing_text, '') || char(10) ||
+COALESCE({prefix}.clothing_kw, '') || char(10) ||
+COALESCE({prefix}.transcript, '') || char(10) ||
+COALESCE({prefix}.material_type, '') || char(10) ||
+COALESCE({prefix}.products, '') || char(10) ||
+COALESCE({prefix}.scene, '') || char(10) ||
+COALESCE({prefix}.keywords, '') || char(10) ||
+COALESCE({prefix}.description, '') || char(10) ||
+COALESCE({prefix}.tags, '') || char(10) ||
+COALESCE({prefix}.notes, '')
+"""
+
+
+def _split_search_terms(text: str) -> list[str]:
+    """Keep Chinese phrases intact, split only on user-entered whitespace."""
+    seen = set()
+    terms = []
+    for term in re.split(r"\s+", (text or "").strip()):
+        term = term.strip()
+        if term and term not in seen:
+            seen.add(term)
+            terms.append(term)
+    return terms
+
+
+def _term_variants(term: str) -> list[str]:
+    term = (term or "").strip()
+    if not term:
+        return []
+    variants = []
+    if term not in SEARCH_STOPWORDS:
+        variants.append(term)
+
+    compact = term
+    for stopword in SEARCH_STOPWORDS:
+        compact = compact.replace(stopword, "")
+    if len(compact) >= 2 and compact not in SEARCH_STOPWORDS:
+        variants.append(compact)
+
+    for part in re.split(r"[的地得,，。；;、/\\|]+", term):
+        part = part.strip()
+        if len(part) >= 2 and part not in SEARCH_STOPWORDS:
+            variants.append(part)
+
+    seen = set()
+    return [v for v in variants if not (v in seen or seen.add(v))]
+
+
+def _search_term_groups(text: str) -> list[list[str]]:
+    groups = []
+    for term in _split_search_terms(text):
+        variants = _term_variants(term)
+        if variants:
+            groups.append(variants)
+    return groups
+
+
+def _flatten_term_groups(groups: list[list[str]]) -> list[str]:
+    seen = set()
+    out = []
+    for group in groups:
+        for term in group:
+            if term and term not in seen:
+                seen.add(term)
+                out.append(term)
+    return out
+
+
+def _like_clause_for_terms(terms: list[str], columns=SEARCH_COLUMNS,
+                           operator: str = "and") -> tuple[str, list[str]]:
+    if not terms:
+        return "", []
+    groups = []
+    params = []
+    for term in terms:
+        one_term = []
+        for col in columns:
+            one_term.append(f"COALESCE(items.{col}, '') LIKE ?")
+            params.append(f"%{term}%")
+        groups.append("(" + " OR ".join(one_term) + ")")
+    glue = " OR " if operator == "or" else " AND "
+    return glue.join(groups), params
+
+
+def _like_clause_for_groups(groups: list[list[str]], columns=SEARCH_COLUMNS,
+                            operator: str = "and") -> tuple[str, list[str]]:
+    if not groups:
+        return "", []
+    group_clauses = []
+    params = []
+    for variants in groups:
+        variant_clause, variant_params = _like_clause_for_terms(
+            variants, columns=columns, operator="or"
+        )
+        if variant_clause:
+            group_clauses.append(f"({variant_clause})")
+            params.extend(variant_params)
+    if not group_clauses:
+        return "", []
+    glue = " OR " if operator == "or" else " AND "
+    return glue.join(group_clauses), params
+
+
+def _score_expr_for_terms(terms: list[str]) -> tuple[str, list[str]]:
+    if not terms:
+        return "0", []
+    weighted = [
+        ("filename", 60), ("keywords", 45), ("clothing_kw", 40),
+        ("tags", 35), ("material_type", 30), ("clothing_text", 25),
+        ("description", 20), ("transcript", 15), ("products", 12),
+        ("scene", 10), ("notes", 8), ("source_dir", 6), ("path", 3),
+    ]
+    parts = []
+    params = []
+    for term in terms:
+        for col, weight in weighted:
+            parts.append(f"CASE WHEN COALESCE(items.{col}, '') LIKE ? THEN {weight} ELSE 0 END")
+            params.append(f"%{term}%")
+    return " + ".join(parts), params
+
+
+def _fts5_quote(term: str) -> str:
+    return '"' + term.replace('"', '""') + '"'
+
+
+def _trigram_terms(terms: list[str]) -> list[str]:
+    return [term for term in terms if len(term) >= TRIGRAM_MIN_CHARS]
+
+
+def _trigram_match_query(terms: list[str], operator: str = "and") -> str:
+    glue = " OR " if operator == "or" else " AND "
+    return glue.join(_fts5_quote(term) for term in _trigram_terms(terms))
+
+
+def _trigram_match_query_for_groups(groups: list[list[str]], operator: str = "and") -> str:
+    parts = []
+    for variants in groups:
+        trigram_variants = _trigram_terms(variants)
+        if trigram_variants:
+            parts.append("(" + " OR ".join(_fts5_quote(term) for term in trigram_variants) + ")")
+    glue = " OR " if operator == "or" else " AND "
+    return glue.join(parts)
+
+
+def _ensure_trigram_index(conn) -> None:
+    try:
+        conn.execute(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS search_trigram "
+            "USING fts5(file_id UNINDEXED, search_text, tokenize='trigram')"
+        )
+        conn.executescript(f"""
+            CREATE TRIGGER IF NOT EXISTS items_search_trigram_ai
+            AFTER INSERT ON items BEGIN
+                INSERT INTO search_trigram(file_id, search_text)
+                VALUES (new.file_id, {TRIGRAM_SEARCH_SQL.format(prefix='new')});
+            END;
+            CREATE TRIGGER IF NOT EXISTS items_search_trigram_ad
+            AFTER DELETE ON items BEGIN
+                DELETE FROM search_trigram WHERE file_id = old.file_id;
+            END;
+            CREATE TRIGGER IF NOT EXISTS items_search_trigram_au
+            AFTER UPDATE ON items BEGIN
+                DELETE FROM search_trigram WHERE file_id = old.file_id;
+                INSERT INTO search_trigram(file_id, search_text)
+                VALUES (new.file_id, {TRIGRAM_SEARCH_SQL.format(prefix='new')});
+            END;
+        """)
+        item_count = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
+        index_count = conn.execute("SELECT COUNT(*) FROM search_trigram").fetchone()[0]
+        if item_count != index_count:
+            _rebuild_trigram_index(conn)
+    except Exception:
+        # Search still works through LIKE fallback if trigram is unavailable.
+        pass
+
+
+def _rebuild_trigram_index(conn) -> None:
+    conn.execute("DELETE FROM search_trigram")
+    conn.execute(
+        f"INSERT INTO search_trigram(file_id, search_text) "
+        f"SELECT items.file_id, {TRIGRAM_SEARCH_SQL.format(prefix='items')} FROM items"
+    )
+    conn.commit()
+
+
+def _populate_search_candidates(conn, terms: list[str], operator: str = "and",
+                                columns=SEARCH_COLUMNS) -> bool:
+    if not terms:
+        return False
+    conn.execute("DROP TABLE IF EXISTS search_candidates")
+    conn.execute(
+        "CREATE TEMP TABLE search_candidates "
+        "(file_id TEXT PRIMARY KEY, fts_hit INTEGER NOT NULL DEFAULT 0)"
+    )
+    match_query = _trigram_match_query(terms, operator)
+    if match_query:
+        try:
+            conn.execute(
+                "INSERT OR IGNORE INTO search_candidates(file_id, fts_hit) "
+                "SELECT file_id, 1 FROM search_trigram WHERE search_trigram MATCH ?",
+                (match_query,),
+            )
+        except Exception:
+            pass
+
+    like_clause, like_params = _like_clause_for_terms(terms, columns=columns, operator=operator)
+    if like_clause:
+        conn.execute(
+            f"INSERT OR IGNORE INTO search_candidates(file_id, fts_hit) "
+            f"SELECT items.file_id, 0 FROM items WHERE {like_clause}",
+            like_params,
+        )
+    return True
+
+
+def _populate_search_candidates_for_groups(conn, groups: list[list[str]],
+                                           operator: str = "and",
+                                           columns=SEARCH_COLUMNS) -> bool:
+    if not groups:
+        return False
+    conn.execute("DROP TABLE IF EXISTS search_candidates")
+    conn.execute(
+        "CREATE TEMP TABLE search_candidates "
+        "(file_id TEXT PRIMARY KEY, fts_hit INTEGER NOT NULL DEFAULT 0)"
+    )
+    match_query = _trigram_match_query_for_groups(groups, operator)
+    if match_query:
+        try:
+            conn.execute(
+                "INSERT OR IGNORE INTO search_candidates(file_id, fts_hit) "
+                "SELECT file_id, 1 FROM search_trigram WHERE search_trigram MATCH ?",
+                (match_query,),
+            )
+        except Exception:
+            pass
+
+    like_clause, like_params = _like_clause_for_groups(groups, columns=columns, operator=operator)
+    if like_clause:
+        conn.execute(
+            f"INSERT OR IGNORE INTO search_candidates(file_id, fts_hit) "
+            f"SELECT items.file_id, 0 FROM items WHERE {like_clause}",
+            like_params,
+        )
+    return True
+
+
+def _search_result_from_row(row) -> dict:
+    d = dict(row)
+    clothing = {}
+    if d.get("clothing_text"):
+        clothing = {"description": d["clothing_text"],
+                    "keywords": d["clothing_kw"].split() if d.get("clothing_kw") else []}
+    return {
+        "file_id": d["file_id"], "filename": d["filename"],
+        "path": d["path"], "type": d["type"],
+        "source_dir": d.get("source_dir", ""),
+        "stage": d.get("stage", "new"),
+        "is_talking_head": bool(d.get("is_talking_head")),
+        "clothing": clothing,
+        "error": d.get("error"),
+        "processed": d.get("stage") in ("asr_done", "content_done", "done", "image"),
+        "tags": d.get("tags", "").split() if d.get("tags") else [],
+        "favorite": bool(d.get("favorite")),
+    }
+
+
 @app.get("/api/search")
 async def search_materials(
     q: str = Query(default=""),
@@ -713,16 +993,16 @@ async def search_materials(
         import sqlite3
         conn = sqlite3.connect(db_path)
         conn.row_factory = sqlite3.Row
+        _ensure_trigram_index(conn)
         where = []
         params = []
 
-        # FTS5 full-text search
-        use_fts = bool(q and q.strip())
-        if use_fts:
-            safe = "".join(c for c in q if c.isalnum() or c in " _-*")
-            if safe.strip():
-                where.append("items_fts MATCH ?")
-                params.append(safe)
+        groups = _search_term_groups(q)
+        if keyword:
+            groups.extend(_search_term_groups(keyword))
+        terms = _flatten_term_groups(groups)
+        use_candidates = _populate_search_candidates_for_groups(conn, groups)
+        from_sql = "items JOIN search_candidates sc ON sc.file_id = items.file_id" if use_candidates else "items"
 
         # Scalar filters
         if source:
@@ -751,70 +1031,25 @@ async def search_materials(
                 if t:
                     where.append("items.tags LIKE ?"); params.append(f"%{t}%")
 
-        # Keyword: filename + clothing (not FTS, simple LIKE)
-        if keyword and not use_fts:
-            kw = f"%{keyword}%"
-            where.append("(items.filename LIKE ? OR items.clothing_text LIKE ? OR items.clothing_kw LIKE ?)")
-            params.extend([kw, kw, kw])
-
         clause = " AND ".join(where) if where else "1=1"
-
-        if use_fts:
-            sql = f"""SELECT items.* FROM items_fts
-                       JOIN items ON items_fts.rowid = items.rowid
-                       WHERE items_fts MATCH ? AND {clause.replace('items_fts MATCH ? AND ', '')}
-                       ORDER BY rank LIMIT ? OFFSET ?"""
-            # Rebuild: MATCH param + WHERE params + LIMIT + OFFSET
-            match_param = params[0]
-            where_params = params[1:]
-            params_all = [match_param] + where_params + [page_size, (page - 1) * page_size]
-            # Need to reconstruct SQL properly
-            if where_params:
-                sql = f"""SELECT items.* FROM items_fts
-                           JOIN items ON items_fts.rowid = items.rowid
-                           WHERE items_fts MATCH ? AND {" AND ".join(where[1:])}
-                           ORDER BY rank LIMIT ? OFFSET ?"""
-                params_all = [match_param] + where_params + [page_size, (page - 1) * page_size]
-            else:
-                sql = f"""SELECT items.* FROM items_fts
-                           JOIN items ON items_fts.rowid = items.rowid
-                           WHERE items_fts MATCH ?
-                           ORDER BY rank LIMIT ? OFFSET ?"""
-                params_all = [match_param, page_size, (page - 1) * page_size]
-
-            rows = conn.execute(sql, params_all).fetchall()
-            total_row = conn.execute(
-                f"SELECT COUNT(*) as cnt FROM items_fts JOIN items ON items_fts.rowid = items.rowid WHERE items_fts MATCH ?{' AND '+clause.replace('items_fts MATCH ? AND ','') if where_params else ''}",
-                [match_param] + where_params
-            ).fetchone()
-        else:
-            sql = f"SELECT * FROM items WHERE {clause} ORDER BY updated_at DESC LIMIT ? OFFSET ?"
-            rows = conn.execute(sql, params + [page_size, (page - 1) * page_size]).fetchall()
-            total_row = conn.execute(f"SELECT COUNT(*) as cnt FROM items WHERE {clause}", params).fetchone()
+        score_expr, score_params = _score_expr_for_terms(terms)
+        if use_candidates:
+            score_expr = f"(CASE WHEN sc.fts_hit = 1 THEN 100 ELSE 0 END) + ({score_expr})"
+        order_sql = "score DESC, updated_at DESC" if terms else "updated_at DESC"
+        sql = f"SELECT items.*, ({score_expr}) AS score FROM {from_sql} WHERE {clause} ORDER BY {order_sql} LIMIT ? OFFSET ?"
+        rows = conn.execute(
+            sql,
+            score_params + params + [page_size, (page - 1) * page_size],
+        ).fetchall()
+        total_row = conn.execute(
+            f"SELECT COUNT(*) as cnt FROM {from_sql} WHERE {clause}", params
+        ).fetchone()
 
         conn.close()
         return rows, total_row["cnt"] if total_row else 0
 
     rows, total = await loop.run_in_executor(None, _db_search)
-    results = []
-    for r in rows:
-        d = dict(r)
-        clothing = {}
-        if d.get("clothing_text"):
-            clothing = {"description": d["clothing_text"],
-                        "keywords": d["clothing_kw"].split() if d.get("clothing_kw") else []}
-        results.append({
-            "file_id": d["file_id"], "filename": d["filename"],
-            "path": d["path"], "type": d["type"],
-            "source_dir": d.get("source_dir", ""),
-            "stage": d.get("stage", "new"),
-            "is_talking_head": bool(d.get("is_talking_head")),
-            "clothing": clothing,
-            "error": d.get("error"),
-            "processed": d.get("stage") in ("asr_done", "content_done", "done", "image"),
-            "tags": d.get("tags", "").split() if d.get("tags") else [],
-            "favorite": bool(d.get("favorite")),
-        })
+    results = [_search_result_from_row(r) for r in rows]
 
     return {"total": total, "page": page, "page_size": page_size, "results": results}
 
@@ -855,48 +1090,64 @@ async def search_materials_post(body: dict):
         import sqlite3
         conn = sqlite3.connect(db_path)
         conn.row_factory = sqlite3.Row
+        _ensure_trigram_index(conn)
 
-        # Build FTS5 query from keywords
-        safe_kws = []
+        groups = []
         for kw in keywords:
-            safe = "".join(c for c in kw if c.isalnum() or c in " _-")
-            if safe.strip():
-                safe_kws.append(f'"{safe.strip()}"')
-
-        if not safe_kws:
+            groups.extend(_search_term_groups(str(kw)))
+        terms = _flatten_term_groups(groups)
+        if not terms:
             return [], 0
 
-        fts_query = f" {operator.upper()} ".join(safe_kws)
-
-        # NOT / exclude keywords
-        if exclude_kw:
-            not_parts = []
-            for ek in exclude_kw:
-                safe = "".join(c for c in ek if c.isalnum() or c in " _-")
-                if safe.strip():
-                    not_parts.append(f'NOT "{safe.strip()}"')
-            fts_query += " " + " ".join(not_parts)
-
-        # Determine which columns to search in FTS
-        fts_cols = "clothing_text clothing_kw tags keywords"
-        if "clothing.description" in fields or "clothing_text" in [f.replace(".","_") for f in fields]:
-            pass  # clothing_text already in fts_cols
-
-        # Exact tag mode: only match in clothing_kw and tags (structured keyword fields)
+        field_map = {
+            "filename": "filename", "path": "path", "source": "source_dir",
+            "source_dir": "source_dir", "clothing.keywords": "clothing_kw",
+            "clothing_kw": "clothing_kw", "clothing.description": "clothing_text",
+            "clothing_text": "clothing_text", "tags": "tags",
+            "keywords": "keywords", "transcript": "transcript",
+            "description": "description", "products": "products",
+            "scene": "scene", "notes": "notes", "material_type": "material_type",
+        }
         if match_mode == "exact_tag":
-            fts_cols = "clothing_kw tags keywords"
+            columns = ("clothing_kw", "tags", "keywords")
+        else:
+            columns = tuple(dict.fromkeys(
+                field_map.get(f, f) for f in fields if field_map.get(f, f) in SEARCH_COLUMNS
+            )) or SEARCH_COLUMNS
 
-        # Execute FTS5 search
-        sql = f"""SELECT items.* FROM items_fts
-                   JOIN items ON items_fts.rowid = items.rowid
-                   WHERE items_fts MATCH ?
-                   ORDER BY rank LIMIT ? OFFSET ?"""
-        rows = conn.execute(sql, (fts_query, page_size, (page - 1) * page_size)).fetchall()
-        total_row = conn.execute(
-            "SELECT COUNT(*) as cnt FROM items_fts JOIN items ON items_fts.rowid = items.rowid WHERE items_fts MATCH ?",
-            (fts_query,)
-        ).fetchone()
-        total = total_row["cnt"] if total_row else 0
+        where = []
+        params = []
+        use_candidates = _populate_search_candidates_for_groups(
+            conn, groups, operator="or" if operator == "or" else "and", columns=columns
+        )
+        from_sql = "items JOIN search_candidates sc ON sc.file_id = items.file_id" if use_candidates else "items"
+        exclude_terms = []
+        for kw in exclude_kw:
+            exclude_terms.extend(_split_search_terms(str(kw)))
+        for term in exclude_terms:
+            exclude_clause, exclude_params = _like_clause_for_terms([term], columns=columns, operator="or")
+            where.append(f"NOT ({exclude_clause})")
+            params.extend(exclude_params)
+
+        clause = " AND ".join(where)
+        score_expr, score_params = _score_expr_for_terms(terms)
+        if use_candidates:
+            score_expr = f"(CASE WHEN sc.fts_hit = 1 THEN 100 ELSE 0 END) + ({score_expr})"
+        order_sql = "score DESC, updated_at DESC"
+        if sort_by == "updated_at":
+            order_sql = "updated_at DESC"
+        sql = f"SELECT items.*, ({score_expr}) AS score FROM {from_sql}"
+        if clause:
+            sql += f" WHERE {clause}"
+        count_sql = f"SELECT COUNT(*) AS cnt FROM {from_sql}"
+        if clause:
+            count_sql += f" WHERE {clause}"
+        total = conn.execute(count_sql, params).fetchone()["cnt"]
+        sql += f" ORDER BY {order_sql} LIMIT ? OFFSET ?"
+        rows = conn.execute(
+            sql,
+            score_params + params + [page_size, (page - 1) * page_size],
+        ).fetchall()
 
         # Build results with matched_keywords
         results = []
