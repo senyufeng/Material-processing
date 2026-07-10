@@ -28,6 +28,15 @@ DEFAULT_CONFIG = {
         "app_id": "", "access_token": "", "secret_key": "",
         "resource_id": "volc.bigasr.auc_turbo",
     },
+    "embedding": {
+        "enabled": False,
+        "api_key": "",
+        "model": "BAAI/bge-m3",
+        "base_url": "https://api.siliconflow.cn/v1",
+        "timeout_sec": 60,
+        "query_top_k": 80,
+        "similarity_threshold": 0.28,
+    },
     "video_extensions": [".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v",
                          ".MP4", ".MOV", ".M4V"],
     "image_extensions": [".jpg", ".jpeg", ".png", ".JPG", ".JPEG", ".PNG",
@@ -53,6 +62,12 @@ def load_config() -> dict:
         env = key.replace("ASR_", "").lower()
         if os.environ.get(key):
             cfg["asr"][env] = os.environ[key]
+    for key in ("EMBEDDING_API_KEY", "EMBEDDING_MODEL", "EMBEDDING_BASE_URL"):
+        env = key.replace("EMBEDDING_", "").lower()
+        if os.environ.get(key):
+            cfg["embedding"][env] = os.environ[key]
+    if os.environ.get("EMBEDDING_ENABLED"):
+        cfg["embedding"]["enabled"] = os.environ["EMBEDDING_ENABLED"].lower() in ("1", "true", "yes", "on")
     if os.environ.get("SOURCE_ROOTS"):
         cfg["source_roots"] = [s.strip() for s in os.environ["SOURCE_ROOTS"].split(",")]
     if os.environ.get("OUTPUT_ROOT"):

@@ -26,13 +26,28 @@
   ],
   "output_root": "/data/output",
   "source_presets": {
-    "安装视频": { "skip_asr": true },
-    "AI素材": { "skip_asr": true },
-    "成片": { "skip_asr": true }
+    "安装视频": {
+      "skip_asr": true
+    },
+    "AI素材": {
+      "skip_asr": true
+    },
+    "成片": {
+      "skip_asr": true
+    }
   },
   "delay_between_items_ms": 2000,
   "retry_max": 3,
   "auto_scan_enabled": true,
   "auto_scan_interval_minutes": 30,
-  "log_retention_days": 30
+  "log_retention_days": 30,
+  "embedding": {
+    "enabled": false,
+    "api_key": "",
+    "model": "BAAI/bge-m3",
+    "base_url": "https://api.siliconflow.cn/v1",
+    "timeout_sec": 60,
+    "query_top_k": 80,
+    "similarity_threshold": 0.28
+  }
 }

@@ -16,13 +16,15 @@ from app.storage.store import Storage
 from app.utils.ffmpeg import SubprocessError
 from app.pipeline.processors import (
     process_stage1, process_asr, process_stage2,
-    process_image, generate_summary,
+    process_image, generate_summary, generate_embedding,
 )
 from app.utils.log import setup, info, warn, error
 
 STOP_FILE = "/shared/stop.signal"
 STATUS_FILE = "/shared/status.json"
 MIGRATE_FILE = "/shared/migrate.signal"
+EMBED_FILE = "/shared/embed.signal"
+EMBED_STATUS_FILE = "/shared/embedding_status.json"
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────
@@ -49,6 +51,17 @@ def write_status(data: dict):
         p.parent.mkdir(parents=True, exist_ok=True)
         with open(p, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False)
+    except Exception:
+        pass
+
+
+def write_embed_status(data: dict):
+    try:
+        p = Path(EMBED_STATUS_FILE)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        payload = {"ts": time.time(), **data}
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False)
     except Exception:
         pass
 
@@ -92,6 +105,8 @@ async def cmd_process():
         try:
             await process_image(r, store)
             generate_summary(r, store)
+            store.upsert_db(r)
+            await generate_embedding(r, store)
         except Exception as exc:
             error(f"Image failed [{r['filename']}]: {exc}")
             r["error"] = str(exc)
@@ -138,6 +153,16 @@ async def cmd_daemon():
             except Exception as exc:
                 error(f"Migration failed: {exc}")
                 Path(MIGRATE_FILE).unlink(missing_ok=True)
+
+        if Path(EMBED_FILE).exists():
+            info("Embedding signal detected - running embedding backfill...")
+            try:
+                await cmd_embed()
+                info("Embedding backfill complete")
+            except Exception as exc:
+                error(f"Embedding backfill failed: {exc}")
+            finally:
+                Path(EMBED_FILE).unlink(missing_ok=True)
 
         # ── Pause while stopped ──
         if stop_requested():
@@ -190,6 +215,8 @@ async def cmd_daemon():
             try:
                 await process_image(r, store)
                 generate_summary(r, store)
+                store.upsert_db(r)
+                await generate_embedding(r, store)
             except Exception as exc:
                 error(f"Image failed [{r['filename']}]: {exc}")
                 r["error"] = str(exc)
@@ -227,6 +254,8 @@ async def _process_one(r: dict, store: Storage, cfg: dict):
 
         r["stage"] = "done"
         generate_summary(r, store)
+        store.upsert_db(r)
+        await generate_embedding(r, store)
     except RuntimeError as exc:
         msg = str(exc)
         if "api_key not configured" in msg or "config" in msg.lower():
@@ -272,11 +301,41 @@ async def cmd_status():
     print()
 
 
+async def cmd_embed():
+    """Backfill embeddings for all indexed items."""
+    store = Storage()
+    records = store.load_index_sync()
+    if not records:
+        write_embed_status({"running": False, "done": 0, "total": 0, "message": "No index. Run scan first."})
+        info("No index. Run scan first."); return
+    total = len(records)
+    done = 0
+    write_embed_status({"running": True, "done": 0, "total": total, "message": "Embedding backfill started"})
+    for i, r in enumerate(records, start=1):
+        if stop_requested():
+            info("Stop signal received."); break
+        if not store.item_exists(r.get("file_id", "")):
+            store.upsert_db(r)
+        await generate_embedding(r, store)
+        done += 1
+        if done == total or done % 10 == 0:
+            write_embed_status({
+                "running": True, "done": done, "total": total,
+                "current_file": r.get("filename", ""),
+                "message": f"Embedding progress: {done}/{total}",
+            })
+        if done % 50 == 0:
+            info(f"Embedding progress: {done}/{total}")
+    write_embed_status({"running": False, "done": done, "total": total, "message": f"Embedding backfill done: {done}/{total}"})
+    info(f"Embedding backfill done: {done}/{total}")
+
+
 COMMANDS = {
     "scan":    cmd_scan,
     "process": cmd_process,
     "daemon":  cmd_daemon,
     "status":  cmd_status,
+    "embed":   cmd_embed,
 }
 
 

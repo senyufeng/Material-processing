@@ -5,6 +5,7 @@ from ..utils.ffmpeg import get_video_metadata, extract_audio, extract_frames
 from ..utils.log import info, error, warn
 from .vlm_client import classify_frames
 from .asr_client import transcribe_audio, extract_transcript
+from .embedding_client import embed_text
 
 
 async def _frame_to_data_url(path: str) -> str:
@@ -82,6 +83,7 @@ async def process_asr(record: dict, store) -> dict:
             store.append_asr_sync(entry)
 
         record["asr_transcript"] = transcript[:200] if transcript else ""
+        record["transcript"] = transcript
         info(f"  → ASR done, transcript: {transcript[:60] if transcript else '(empty)'}...")
     except Exception as exc:
         warn(f"  → ASR skipped (non-critical): {exc}")
@@ -128,6 +130,12 @@ async def process_stage2(record: dict, store) -> dict:
     parsed = (result.get("normalized", {}) or {}).get("result", {}) or {}
     keywords = parsed.get("keywords", [])
     description = parsed.get("description", "")
+    record["material_type"] = parsed.get("material_type")
+    record["products"] = parsed.get("products", [])
+    record["scene"] = parsed.get("scene", {})
+    record["scenario"] = parsed.get("scenario", {})
+    record["keywords"] = keywords
+    record["description"] = description
     kw_str = "·".join(keywords) if keywords else ""
     entry = f"位置：{vpath}##关键词：{kw_str}##原始描述：{description}####"
     store.append_content_sync(entry)
@@ -199,6 +207,12 @@ async def process_image(record: dict, store) -> dict:
     parsed = (result.get("normalized", {}) or {}).get("result", {}) or {}
     keywords = parsed.get("keywords", [])
     description = parsed.get("description", "")
+    record["material_type"] = parsed.get("material_type")
+    record["products"] = parsed.get("products", [])
+    record["scene"] = parsed.get("scene", {})
+    record["scenario"] = parsed.get("scenario", {})
+    record["keywords"] = keywords
+    record["description"] = description
     kw_str = "·".join(keywords) if keywords else ""
     entry = f"位置：{ipath}##关键词：{kw_str}##原始描述：{description}####"
     store.append_content_sync(entry)
@@ -293,6 +307,29 @@ def generate_summary(record: dict, store) -> str:
     content = "\n".join(lines)
     store.save_summary_sync(fid, content)
     return content
+
+
+async def generate_embedding(record: dict, store) -> None:
+    cfg = load_config()
+    emb_cfg = cfg.get("embedding", {})
+    if not emb_cfg.get("enabled"):
+        return
+    fid = record.get("file_id")
+    if not fid:
+        return
+    search_text = store.build_search_text(record)
+    if not search_text.strip():
+        return
+    text_hash = store.search_text_hash(search_text)
+    if store.get_embedding_hash(fid) == text_hash:
+        return
+    try:
+        vector = await embed_text(search_text)
+        if vector:
+            store.upsert_embedding(fid, emb_cfg.get("model", ""), vector, search_text)
+            info(f"  -> Embedding indexed: {record.get('filename')} dim={len(vector)}")
+    except Exception as exc:
+        warn(f"  -> Embedding skipped [{record.get('filename')}]: {exc}")
 
 
 # ── Daemon loop ──────────────────────────────────────────────────────────

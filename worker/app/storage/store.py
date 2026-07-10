@@ -3,7 +3,7 @@
 v2: dual-write — old index.json + new SQLite FTS5 index.db coexist.
 Old format is NOT removed. Migration is opt-in via migrate.py.
 """
-import asyncio, json, os, sqlite3, threading, time
+import asyncio, hashlib, json, math, os, sqlite3, struct, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from ..config import load_config
@@ -72,6 +72,15 @@ class Storage:
             );
             CREATE VIRTUAL TABLE IF NOT EXISTS search_trigram USING fts5(
                 file_id UNINDEXED, search_text, tokenize='trigram'
+            );
+            CREATE TABLE IF NOT EXISTS embeddings (
+                file_id TEXT PRIMARY KEY,
+                model TEXT NOT NULL,
+                dim INTEGER NOT NULL,
+                vector BLOB NOT NULL,
+                search_text_hash TEXT NOT NULL,
+                search_text TEXT NOT NULL,
+                updated_at TEXT
             );
             CREATE TRIGGER IF NOT EXISTS items_ai AFTER INSERT ON items BEGIN
                 INSERT INTO items_fts(rowid, filename, clothing_text, clothing_kw,
@@ -168,6 +177,135 @@ class Storage:
                 FROM items
             """)
             conn.commit()
+
+    def build_search_text(self, record: dict) -> str:
+        """Build the canonical text used by trigram and vector search."""
+        parts = [
+            record.get("filename", ""),
+            record.get("path", ""),
+            record.get("source_dir", ""),
+            record.get("type", ""),
+        ]
+        clothing = record.get("clothing") or {}
+        if isinstance(clothing, dict):
+            parts.append(clothing.get("description", ""))
+            parts.extend(clothing.get("keywords") or [])
+            parts.append(clothing.get("distinctive_mark") or "")
+
+        transcript = record.get("transcript") or record.get("asr_transcript") or ""
+        parts.append(transcript)
+        parts.append(record.get("material_type") or "")
+        parts.append(record.get("description") or record.get("description_stage2") or "")
+        parts.extend(record.get("keywords") or [])
+        parts.extend(record.get("tags") or [])
+        parts.append(record.get("notes") or "")
+
+        for key in ("products", "scene", "scenario"):
+            value = record.get(key)
+            if value:
+                parts.append(json.dumps(value, ensure_ascii=False) if not isinstance(value, str) else value)
+
+        # If the in-memory record is slim, enrich from raw API outputs.
+        raw = self.raw_dir / record.get("file_id", "")
+        try:
+            asr_path = raw / "asr.json"
+            if asr_path.exists() and not transcript:
+                with open(asr_path, "r", encoding="utf-8") as f:
+                    asr_data = json.load(f)
+                inner = asr_data.get("response", asr_data)
+                result = inner.get("result", inner)
+                utterances = result.get("utterances") or result.get("sentences") or []
+                parts.append("".join(str(s.get("text", "")) for s in utterances) or result.get("text", ""))
+        except Exception:
+            pass
+        try:
+            s2_path = raw / "vlm_content.json"
+            if s2_path.exists():
+                with open(s2_path, "r", encoding="utf-8") as f:
+                    s2 = json.load(f)
+                parsed = (s2.get("normalized", {}) or {}).get("result", {}) or {}
+                parts.append(parsed.get("material_type") or "")
+                parts.append(parsed.get("description") or "")
+                parts.extend(parsed.get("keywords") or [])
+                for key in ("products", "scene", "scenario"):
+                    if parsed.get(key):
+                        parts.append(json.dumps(parsed[key], ensure_ascii=False))
+        except Exception:
+            pass
+
+        text = "\n".join(str(p).strip() for p in parts if p)
+        return text[:12000]
+
+    @staticmethod
+    def search_text_hash(text: str) -> str:
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def pack_vector(vector: list[float]) -> bytes:
+        return struct.pack(f"{len(vector)}f", *[float(x) for x in vector])
+
+    @staticmethod
+    def unpack_vector(blob: bytes, dim: int) -> list[float]:
+        return list(struct.unpack(f"{dim}f", blob))
+
+    def get_embedding_hash(self, file_id: str) -> str | None:
+        conn = self._get_db()
+        row = conn.execute(
+            "SELECT search_text_hash FROM embeddings WHERE file_id=?",
+            (file_id,),
+        ).fetchone()
+        return row["search_text_hash"] if row else None
+
+    def item_exists(self, file_id: str) -> bool:
+        conn = self._get_db()
+        row = conn.execute("SELECT 1 FROM items WHERE file_id=?", (file_id,)).fetchone()
+        return bool(row)
+
+    def upsert_embedding(self, file_id: str, model: str, vector: list[float],
+                         search_text: str) -> None:
+        if not vector:
+            return
+        conn = self._get_db()
+        conn.execute("""
+            INSERT INTO embeddings(file_id, model, dim, vector, search_text_hash, search_text, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(file_id) DO UPDATE SET
+                model=excluded.model,
+                dim=excluded.dim,
+                vector=excluded.vector,
+                search_text_hash=excluded.search_text_hash,
+                search_text=excluded.search_text,
+                updated_at=excluded.updated_at
+        """, (
+            file_id, model, len(vector), self.pack_vector(vector),
+            self.search_text_hash(search_text), search_text,
+            time.strftime("%Y-%m-%dT%H:%M:%S"),
+        ))
+        conn.commit()
+
+    @staticmethod
+    def cosine_similarity(a: list[float], b: list[float]) -> float:
+        if not a or not b or len(a) != len(b):
+            return 0.0
+        dot = sum(x * y for x, y in zip(a, b))
+        na = math.sqrt(sum(x * x for x in a))
+        nb = math.sqrt(sum(y * y for y in b))
+        if not na or not nb:
+            return 0.0
+        return dot / (na * nb)
+
+    def semantic_search(self, query_vector: list[float], top_k: int = 80,
+                        threshold: float = 0.28) -> dict[str, float]:
+        conn = self._get_db()
+        rows = conn.execute("SELECT file_id, dim, vector FROM embeddings").fetchall()
+        scored: list[tuple[str, float]] = []
+        for row in rows:
+            vec = self.unpack_vector(row["vector"], int(row["dim"]))
+            score = self.cosine_similarity(query_vector, vec)
+            if score >= threshold:
+                scored.append((row["file_id"], score))
+        scored.sort(key=lambda x: x[1], reverse=True)
+        return dict(scored[:top_k])
 
     def upsert_db(self, record: dict):
         """Insert or update one record in SQLite. Also writes item.json."""

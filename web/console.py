@@ -12,7 +12,7 @@ This is the WEB container.  The WORKER container runs independently
 
 No subprocess management — the two containers are fully decoupled.
 """
-import asyncio, json, os, re, sys, time
+import asyncio, json, math, os, re, struct, sys, time
 from collections import Counter
 from pathlib import Path
 
@@ -20,6 +20,7 @@ from fastapi import FastAPI, Query
 from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
+import httpx
 
 # Ensure web container can import scanner (same dir as this file)
 sys.path.insert(0, str(Path(__file__).parent))
@@ -38,6 +39,8 @@ STOP_SIGNAL = SHARED_DIR / "stop.signal"
 STATUS_FILE = SHARED_DIR / "status.json"
 CONFIG_FILE = SHARED_DIR / "config.json"
 MIGRATE_SIGNAL = SHARED_DIR / "migrate.signal"
+EMBED_SIGNAL = SHARED_DIR / "embed.signal"
+EMBED_STATUS_FILE = SHARED_DIR / "embedding_status.json"
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -269,6 +272,72 @@ async def migrate_status():
     return {"running": False, "message": "无迁移任务"}
 
 
+@app.post("/api/embedding/start")
+async def embedding_start():
+    """Create embed.signal so worker daemon backfills embeddings."""
+    _touch(EMBED_SIGNAL)
+    return {"ok": True, "message": "embedding backfill requested"}
+
+
+@app.get("/api/embedding/status")
+async def embedding_status():
+    """Check if embedding backfill signal is still pending."""
+    if EMBED_SIGNAL.exists():
+        return {"running": True, "message": "embedding backfill pending"}
+    return {"running": False, "message": "no embedding task"}
+
+
+@app.get("/api/embedding/stats")
+async def embedding_stats():
+    """Return actual embedding coverage from SQLite plus worker progress."""
+    cfg = get_config()
+    db_path = OUTPUT_ROOT / "index.db"
+    status = await _read_json_thread(str(EMBED_STATUS_FILE)) or {}
+    total_items = 0
+    embedded_items = 0
+    db_exists = db_path.exists()
+
+    if db_exists:
+        import sqlite3
+        def _read_counts():
+            conn = sqlite3.connect(str(db_path))
+            try:
+                total = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
+                embedded = conn.execute(
+                    "SELECT COUNT(*) FROM embeddings e "
+                    "INNER JOIN items i ON i.file_id = e.file_id"
+                ).fetchone()[0]
+                return int(total or 0), int(embedded or 0)
+            finally:
+                conn.close()
+        try:
+            loop = asyncio.get_running_loop()
+            total_items, embedded_items = await loop.run_in_executor(None, _read_counts)
+        except Exception as exc:
+            status = {**status, "error": str(exc)}
+
+    missing_items = max(total_items - embedded_items, 0)
+    progress_done = int(status.get("done") or 0)
+    progress_total = int(status.get("total") or 0)
+    running = bool(status.get("running")) or EMBED_SIGNAL.exists()
+    return {
+        "enabled": bool((cfg.get("embedding") or {}).get("enabled")),
+        "db_exists": db_exists,
+        "running": running,
+        "pending_signal": EMBED_SIGNAL.exists(),
+        "total_items": total_items,
+        "embedded_items": embedded_items,
+        "missing_items": missing_items,
+        "complete": total_items > 0 and missing_items == 0,
+        "progress_done": progress_done,
+        "progress_total": progress_total,
+        "current_file": status.get("current_file"),
+        "message": status.get("message"),
+        "updated_at": status.get("ts"),
+        "error": status.get("error"),
+    }
+
+
 # Register BOTH endpoint names the frontend uses
 @app.post("/api/run/scan")
 async def endpoint_scan():
@@ -344,6 +413,11 @@ async def config_vlm(body: dict):
 @app.put("/api/config/asr")
 async def config_asr(body: dict):
     return _update_config_section("asr", body)
+
+
+@app.put("/api/config/embedding")
+async def config_embedding(body: dict):
+    return _update_config_section("embedding", body)
 
 
 @app.put("/api/config/prompts")
@@ -892,7 +966,8 @@ def _populate_search_candidates(conn, terms: list[str], operator: str = "and",
     conn.execute("DROP TABLE IF EXISTS search_candidates")
     conn.execute(
         "CREATE TEMP TABLE search_candidates "
-        "(file_id TEXT PRIMARY KEY, fts_hit INTEGER NOT NULL DEFAULT 0)"
+        "(file_id TEXT PRIMARY KEY, fts_hit INTEGER NOT NULL DEFAULT 0, "
+        "semantic_score REAL NOT NULL DEFAULT 0)"
     )
     match_query = _trigram_match_query(terms, operator)
     if match_query:
@@ -923,7 +998,8 @@ def _populate_search_candidates_for_groups(conn, groups: list[list[str]],
     conn.execute("DROP TABLE IF EXISTS search_candidates")
     conn.execute(
         "CREATE TEMP TABLE search_candidates "
-        "(file_id TEXT PRIMARY KEY, fts_hit INTEGER NOT NULL DEFAULT 0)"
+        "(file_id TEXT PRIMARY KEY, fts_hit INTEGER NOT NULL DEFAULT 0, "
+        "semantic_score REAL NOT NULL DEFAULT 0)"
     )
     match_query = _trigram_match_query_for_groups(groups, operator)
     if match_query:
@@ -963,7 +1039,94 @@ def _search_result_from_row(row) -> dict:
         "processed": d.get("stage") in ("asr_done", "content_done", "done", "image"),
         "tags": d.get("tags", "").split() if d.get("tags") else [],
         "favorite": bool(d.get("favorite")),
+        "semantic_score": float(d.get("semantic_score") or 0),
     }
+
+
+async def _embed_query_text(text: str) -> list[float] | None:
+    cfg = get_config()
+    e = cfg.get("embedding", {})
+    if not text.strip() or not e.get("enabled") or not e.get("api_key"):
+        return None
+    payload = {"model": e.get("model", "BAAI/bge-m3"), "input": text}
+    base_url = e.get("base_url", "https://api.siliconflow.cn/v1").rstrip("/")
+    timeout = float(e.get("timeout_sec", 60))
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        resp = await client.post(
+            f"{base_url}/embeddings",
+            headers={
+                "Authorization": f"Bearer {e['api_key']}",
+                "Content-Type": "application/json",
+            },
+            json=payload,
+        )
+        if resp.status_code != 200:
+            return None
+        data = resp.json()
+        items = data.get("data") or []
+        if not items:
+            return None
+        vec = items[0].get("embedding")
+        return [float(x) for x in vec] if isinstance(vec, list) else None
+
+
+def _cosine_similarity(a: list[float], b: list[float]) -> float:
+    if not a or not b or len(a) != len(b):
+        return 0.0
+    dot = sum(x * y for x, y in zip(a, b))
+    na = math.sqrt(sum(x * x for x in a))
+    nb = math.sqrt(sum(y * y for y in b))
+    return dot / (na * nb) if na and nb else 0.0
+
+
+def _unpack_vector(blob: bytes, dim: int) -> list[float]:
+    return list(struct.unpack(f"{dim}f", blob))
+
+
+def _semantic_scores(db_path: str, query_vector: list[float]) -> dict[str, float]:
+    cfg = get_config()
+    e = cfg.get("embedding", {})
+    top_k = int(e.get("query_top_k", 80))
+    threshold = float(e.get("similarity_threshold", 0.28))
+    import sqlite3
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute("SELECT file_id, dim, vector FROM embeddings").fetchall()
+    except Exception:
+        conn.close()
+        return {}
+    conn.close()
+    scored = []
+    for row in rows:
+        vec = _unpack_vector(row["vector"], int(row["dim"]))
+        score = _cosine_similarity(query_vector, vec)
+        if score >= threshold:
+            scored.append((row["file_id"], score))
+    scored.sort(key=lambda x: x[1], reverse=True)
+    return dict(scored[:top_k])
+
+
+def _merge_semantic_candidates(conn, semantic_scores: dict[str, float]) -> bool:
+    if not semantic_scores:
+        return False
+    conn.execute(
+        "CREATE TEMP TABLE IF NOT EXISTS search_candidates "
+        "(file_id TEXT PRIMARY KEY, fts_hit INTEGER NOT NULL DEFAULT 0, "
+        "semantic_score REAL NOT NULL DEFAULT 0)"
+    )
+    for file_id, score in semantic_scores.items():
+        conn.execute(
+            "INSERT OR IGNORE INTO search_candidates(file_id, fts_hit, semantic_score) "
+            "VALUES (?, 0, ?)",
+            (file_id, score),
+        )
+        conn.execute(
+            "UPDATE search_candidates SET semantic_score = MAX(semantic_score, ?) "
+            "WHERE file_id = ?",
+            (score, file_id),
+        )
+    return True
 
 
 @app.get("/api/search")
@@ -979,6 +1142,7 @@ async def search_materials(
     tags: str = Query(default=""),
     favorite: str = Query(default=""),
     group_id: str = Query(default=""),
+    semantic: str = Query(default="1"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=5, le=100),
 ):
@@ -988,6 +1152,16 @@ async def search_materials(
         return {"total": 0, "results": [], "message": "index.db not found — run migration first"}
 
     loop = asyncio.get_running_loop()
+    groups_for_query = _search_term_groups(q)
+    if keyword:
+        groups_for_query.extend(_search_term_groups(keyword))
+    semantic_text = " ".join(_flatten_term_groups(groups_for_query)) or q or keyword
+    query_vector = await _embed_query_text(semantic_text) if semantic != "0" else None
+    semantic_scores = {}
+    if query_vector:
+        semantic_scores = await loop.run_in_executor(
+            None, _semantic_scores, db_path, query_vector
+        )
 
     def _db_search():
         import sqlite3
@@ -1002,6 +1176,8 @@ async def search_materials(
             groups.extend(_search_term_groups(keyword))
         terms = _flatten_term_groups(groups)
         use_candidates = _populate_search_candidates_for_groups(conn, groups)
+        if _merge_semantic_candidates(conn, semantic_scores):
+            use_candidates = True
         from_sql = "items JOIN search_candidates sc ON sc.file_id = items.file_id" if use_candidates else "items"
 
         # Scalar filters
@@ -1033,10 +1209,11 @@ async def search_materials(
 
         clause = " AND ".join(where) if where else "1=1"
         score_expr, score_params = _score_expr_for_terms(terms)
+        semantic_select = ", sc.semantic_score AS semantic_score" if use_candidates else ", 0 AS semantic_score"
         if use_candidates:
-            score_expr = f"(CASE WHEN sc.fts_hit = 1 THEN 100 ELSE 0 END) + ({score_expr})"
-        order_sql = "score DESC, updated_at DESC" if terms else "updated_at DESC"
-        sql = f"SELECT items.*, ({score_expr}) AS score FROM {from_sql} WHERE {clause} ORDER BY {order_sql} LIMIT ? OFFSET ?"
+            score_expr = f"(CASE WHEN sc.fts_hit = 1 THEN 100 ELSE 0 END) + (sc.semantic_score * 200) + ({score_expr})"
+        order_sql = "score DESC, updated_at DESC" if terms or use_candidates else "updated_at DESC"
+        sql = f"SELECT items.*{semantic_select}, ({score_expr}) AS score FROM {from_sql} WHERE {clause} ORDER BY {order_sql} LIMIT ? OFFSET ?"
         rows = conn.execute(
             sql,
             score_params + params + [page_size, (page - 1) * page_size],
@@ -1076,6 +1253,7 @@ async def search_materials_post(body: dict):
     fields = body.get("fields") or ["clothing.keywords", "clothing.description", "tags", "keywords"]
     exclude_kw = body.get("exclude_keywords") or []
     sort_by = body.get("sort_by", "relevance")
+    semantic_enabled = str(body.get("semantic", "1")) != "0"
 
     if not keywords:
         return {"total": 0, "results": [], "error": "keywords required"}
@@ -1085,6 +1263,13 @@ async def search_materials_post(body: dict):
         return {"total": 0, "results": [], "message": "index.db not found — run migration first"}
 
     loop = asyncio.get_running_loop()
+    semantic_text = " ".join(str(k) for k in keywords)
+    query_vector = await _embed_query_text(semantic_text) if semantic_enabled else None
+    semantic_scores = {}
+    if query_vector:
+        semantic_scores = await loop.run_in_executor(
+            None, _semantic_scores, db_path, query_vector
+        )
 
     def _structured_search():
         import sqlite3
@@ -1120,6 +1305,8 @@ async def search_materials_post(body: dict):
         use_candidates = _populate_search_candidates_for_groups(
             conn, groups, operator="or" if operator == "or" else "and", columns=columns
         )
+        if _merge_semantic_candidates(conn, semantic_scores):
+            use_candidates = True
         from_sql = "items JOIN search_candidates sc ON sc.file_id = items.file_id" if use_candidates else "items"
         exclude_terms = []
         for kw in exclude_kw:
@@ -1131,12 +1318,13 @@ async def search_materials_post(body: dict):
 
         clause = " AND ".join(where)
         score_expr, score_params = _score_expr_for_terms(terms)
+        semantic_select = ", sc.semantic_score AS semantic_score" if use_candidates else ", 0 AS semantic_score"
         if use_candidates:
-            score_expr = f"(CASE WHEN sc.fts_hit = 1 THEN 100 ELSE 0 END) + ({score_expr})"
+            score_expr = f"(CASE WHEN sc.fts_hit = 1 THEN 100 ELSE 0 END) + (sc.semantic_score * 200) + ({score_expr})"
         order_sql = "score DESC, updated_at DESC"
         if sort_by == "updated_at":
             order_sql = "updated_at DESC"
-        sql = f"SELECT items.*, ({score_expr}) AS score FROM {from_sql}"
+        sql = f"SELECT items.*{semantic_select}, ({score_expr}) AS score FROM {from_sql}"
         if clause:
             sql += f" WHERE {clause}"
         count_sql = f"SELECT COUNT(*) AS cnt FROM {from_sql}"

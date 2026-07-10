@@ -1,162 +1,350 @@
-<!doctype html><html lang="zh-CN" data-theme="dark">
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>设置 · 素材处理流水线</title>
 <link rel="stylesheet" href="/static/common.css">
 <style>
-.setting-grid { display: grid; gap: 14px; }
-.field { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
-.field label { font-size: 12px; color: var(--text-dim); min-width: 105px; flex-shrink: 0; padding-top: 9px; }
-.field .input-wrap { flex: 1; min-width: 220px; }
-.field input, .field textarea, .field select { width: 100%; }
-.field textarea { height: 110px; line-height: 1.55; }
-.path-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-.path-row input { flex: 1; }
-.path-row .btn-del { background: none; border: 1px solid var(--red); color: var(--red); padding: 3px 8px; border-radius: var(--rad-sm); cursor: pointer; font-size: 12px; }
-.path-row .btn-del:hover { background: var(--red); color: #fff; }
-.btn-add { background: none; border: 1px dashed var(--text-dim); color: var(--text-dim); padding: 5px 14px; border-radius: var(--rad-sm); cursor: pointer; font-size: 12px; margin-top: 4px; }
-.btn-add:hover { border-color: var(--accent); color: var(--accent); }
-.actions { display: flex; gap: 8px; margin-top: 10px; }
-.app-shell{max-width:none;padding:16px 20px 8px}
+.setting-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:14px}
+.panel.wide{grid-column:1/-1}
+.field{display:flex;align-items:flex-start;gap:12px;margin-bottom:10px;flex-wrap:wrap}
+.field label{font-size:12px;color:var(--text-dim);min-width:112px;flex-shrink:0;padding-top:9px}
+.field .input-wrap{flex:1;min-width:220px}
+.field input,.field textarea,.field select{width:100%}
+.field textarea{height:110px;line-height:1.55}
+.hint{font-size:12px;color:var(--text-dim);line-height:1.65;margin:6px 0 10px}
+.path-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.path-row input{flex:1}
+.path-row .btn-del{background:none;border:1px solid var(--red);color:var(--red);padding:3px 8px;border-radius:var(--rad-sm);cursor:pointer;font-size:12px}
+.path-row .btn-del:hover{background:var(--red);color:#fff}
+.btn-add{background:none;border:1px dashed var(--text-dim);color:var(--text-dim);padding:5px 14px;border-radius:var(--rad-sm);cursor:pointer;font-size:12px;margin-top:4px}
+.btn-add:hover{border-color:var(--accent);color:var(--accent)}
+.actions{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.status-text{font-size:12px;color:var(--text-dim)}
+.embed-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:10px 0 12px}
+.stat-pill{border:1px solid var(--border);border-radius:var(--rad-sm);padding:9px 10px;background:rgba(255,255,255,.03)}
+.stat-pill b{display:block;font-size:20px;color:var(--text)}
+.stat-pill span{font-size:12px;color:var(--text-dim)}
+.embed-state{font-size:13px;margin:6px 0 10px;color:var(--text-dim)}
+.embed-state.ok{color:var(--green)}
+.embed-state.warn{color:var(--accent)}
+.embed-state.err{color:var(--red)}
+.app-shell{max-width:none;padding:16px 20px 18px}
+@media(max-width:760px){.setting-grid{grid-template-columns:1fr}.field label{min-width:90px}}
 </style>
 </head>
 <body>
 <div class="app-shell">
-
-<div class="app-topbar">
-  <h1><span class="logo-dot"></span>设置</h1>
-  <div style="display:flex;align-items:center"><nav class="nav-tabs">
-    <a href="/">素材浏览</a>
-    <a href="/search">素材检索</a>
-    <a href="/dashboard">控制台</a>
-    <a href="/settings" class="active">设置</a>
-  </nav><button class="theme-btn" id="themeBtn" onclick="toggleTheme()" title="切换深色/浅色">☀</button></div>
-</div>
-
-<div class="setting-grid">
-
-<!-- 素材路径 -->
-<div class="panel">
-  <div class="panel-header"><h3>📂 素材源目录</h3></div>
-  <div id="sourceRoots"></div>
-  <button class="btn-add" onclick="addRoot()">+ 新增目录</button>
-  <div class="field mt-12"><label>输出目录</label><div class="input-wrap"><input id="outputRoot"></div></div>
-  <div class="actions"><button class="btn btn-primary btn-sm" onclick="savePaths()">保存</button></div>
-</div>
-
-<!-- 自动扫描 -->
-<div class="panel">
-  <div class="panel-header"><h3>🔄 自动扫描</h3></div>
-  <div class="field">
-    <label>启用</label><div class="input-wrap"><select id="autoScanEnabled"><option value="1">是</option><option value="0">否</option></select></div>
+  <div class="app-topbar">
+    <h1><span class="logo-dot"></span>设置</h1>
+    <div style="display:flex;align-items:center">
+      <nav class="nav-tabs">
+        <a href="/">素材浏览</a>
+        <a href="/search">素材检索</a>
+        <a href="/dashboard">控制台</a>
+        <a href="/settings" class="active">设置</a>
+      </nav>
+      <button class="theme-btn" id="themeBtn" onclick="toggleTheme()" title="切换主题">☀</button>
+    </div>
   </div>
-  <div class="field">
-    <label>扫描间隔 (分钟)</label><div class="input-wrap"><input id="autoScanInterval" type="number" min="5" max="1440"></div>
+
+  <div class="setting-grid">
+    <div class="panel">
+      <div class="panel-header"><h3>素材源目录</h3></div>
+      <div id="sourceRoots"></div>
+      <button class="btn-add" onclick="addRoot()">+ 新增目录</button>
+      <div class="field mt-12"><label>输出目录</label><div class="input-wrap"><input id="outputRoot"></div></div>
+      <div class="actions"><button class="btn btn-primary btn-sm" onclick="savePaths()">保存路径</button></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header"><h3>自动扫描</h3></div>
+      <div class="field"><label>启用</label><div class="input-wrap"><select id="autoScanEnabled"><option value="1">是</option><option value="0">否</option></select></div></div>
+      <div class="field"><label>扫描间隔</label><div class="input-wrap"><input id="autoScanInterval" type="number" min="5" max="1440" placeholder="分钟"></div></div>
+      <div class="actions"><button class="btn btn-primary btn-sm" onclick="saveScan()">保存扫描设置</button></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header"><h3>VLM 配置</h3></div>
+      <div class="field"><label>API Key</label><div class="input-wrap"><input id="vlmKey" type="password" autocomplete="off"></div></div>
+      <div class="field"><label>Model</label><div class="input-wrap"><input id="vlmModel"></div></div>
+      <div class="field"><label>Base URL</label><div class="input-wrap"><input id="vlmUrl"></div></div>
+      <div class="field"><label>Temperature</label><div class="input-wrap"><input id="vlmTemp" type="number" step="0.1" min="0" max="2"></div></div>
+      <div class="field"><label>Max Tokens</label><div class="input-wrap"><input id="vlmTokens" type="number" min="100" max="8000"></div></div>
+      <div class="actions"><button class="btn btn-primary btn-sm" onclick="saveVLM()">保存 VLM</button></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header"><h3>ASR 配置</h3></div>
+      <div class="field"><label>App ID</label><div class="input-wrap"><input id="asrAppId"></div></div>
+      <div class="field"><label>Access Token</label><div class="input-wrap"><input id="asrToken" type="password" autocomplete="off"></div></div>
+      <div class="field"><label>Secret Key</label><div class="input-wrap"><input id="asrSecret" type="password" autocomplete="off"></div></div>
+      <div class="field"><label>Resource ID</label><div class="input-wrap"><input id="asrResId"></div></div>
+      <div class="actions"><button class="btn btn-primary btn-sm" onclick="saveASR()">保存 ASR</button></div>
+    </div>
+
+    <div class="panel wide">
+      <div class="panel-header"><h3>向量检索</h3></div>
+      <p class="hint">启用后，新处理完成的素材会自动生成向量；已有素材需要点击“补建全部素材向量”。向量接口使用 OpenAI-compatible `/embeddings` 格式。</p>
+      <div class="field"><label>启用向量检索</label><div class="input-wrap"><select id="embEnabled"><option value="1">启用</option><option value="0">关闭</option></select></div></div>
+      <div class="field"><label>API Key</label><div class="input-wrap"><input id="embKey" type="password" autocomplete="off"></div></div>
+      <div class="field"><label>Model</label><div class="input-wrap"><input id="embModel" placeholder="BAAI/bge-m3"></div></div>
+      <div class="field"><label>Base URL</label><div class="input-wrap"><input id="embUrl" placeholder="https://api.siliconflow.cn/v1"></div></div>
+      <div class="field"><label>请求超时</label><div class="input-wrap"><input id="embTimeout" type="number" min="5" max="300" placeholder="秒"></div></div>
+      <div class="field"><label>候选数量</label><div class="input-wrap"><input id="embTopK" type="number" min="1" max="1000" placeholder="query_top_k"></div></div>
+      <div class="field"><label>相似度阈值</label><div class="input-wrap"><input id="embThreshold" type="number" min="0" max="1" step="0.01" placeholder="0.28"></div></div>
+      <div class="embed-stats">
+        <div class="stat-pill"><b id="embTotal">0</b><span>素材总数</span></div>
+        <div class="stat-pill"><b id="embDone">0</b><span>已向量化</span></div>
+        <div class="stat-pill"><b id="embMissing">0</b><span>未向量化</span></div>
+        <div class="stat-pill"><b id="embProgress">0%</b><span>完成率</span></div>
+      </div>
+      <div class="embed-state" id="embedState">正在读取向量状态...</div>
+      <div class="actions">
+        <button class="btn btn-primary btn-sm" onclick="saveEmbedding()">保存向量配置</button>
+        <button class="btn btn-sm" id="embedBtn" onclick="startEmbedding()">补建全部素材向量</button>
+        <button class="btn btn-sm" onclick="refreshEmbeddingStatus()">刷新状态</button>
+        <span class="status-text" id="embedMsg"></span>
+      </div>
+    </div>
+
+    <div class="panel wide">
+      <div class="panel-header"><h3>提示词</h3></div>
+      <div class="field"><label>Stage1 口播判定</label><div class="input-wrap"><textarea id="prompt1"></textarea></div></div>
+      <div class="field"><label>Stage2 内容理解</label><div class="input-wrap"><textarea id="prompt2"></textarea></div></div>
+      <div class="actions"><button class="btn btn-primary btn-sm" onclick="savePrompts()">保存提示词</button></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header"><h3>处理参数</h3></div>
+      <div class="field"><label>每条间隔</label><div class="input-wrap"><input id="delayMs" type="number" min="0" max="60000" step="500" placeholder="毫秒"></div></div>
+      <div class="actions"><button class="btn btn-primary btn-sm" onclick="saveDelay()">保存处理参数</button></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header"><h3>数据迁移</h3></div>
+      <p class="hint">将旧格式索引数据迁移到 SQLite 检索索引。旧文件保留不动，可重复执行。</p>
+      <div class="actions">
+        <button class="btn btn-primary btn-sm" id="migrateBtn" onclick="doMigrate()">开始迁移</button>
+        <span class="status-text" id="migrateMsg"></span>
+      </div>
+    </div>
   </div>
-  <div class="actions"><button class="btn btn-primary btn-sm" onclick="saveScan()">保存</button></div>
-</div>
-
-<!-- VLM -->
-<div class="panel">
-  <div class="panel-header"><h3>🤖 VLM 配置</h3></div>
-  <div class="field"><label>API Key</label><div class="input-wrap"><input id="vlmKey" type="password"></div></div>
-  <div class="field"><label>Model</label><div class="input-wrap"><input id="vlmModel"></div></div>
-  <div class="field"><label>Base URL</label><div class="input-wrap"><input id="vlmUrl"></div></div>
-  <div class="field"><label>Temperature</label><div class="input-wrap"><input id="vlmTemp" type="number" step="0.1" min="0" max="2"></div></div>
-  <div class="field"><label>Max Tokens</label><div class="input-wrap"><input id="vlmTokens" type="number" min="100" max="8000"></div></div>
-  <div class="actions"><button class="btn btn-primary btn-sm" onclick="saveVLM()">保存</button></div>
-</div>
-
-<!-- 提示词 -->
-<div class="panel">
-  <div class="panel-header"><h3>📝 提示词</h3></div>
-  <div class="field"><label>Stage1 口播判定</label><div class="input-wrap"><textarea id="prompt1"></textarea></div></div>
-  <div class="field"><label>Stage2 内容理解</label><div class="input-wrap"><textarea id="prompt2"></textarea></div></div>
-  <div class="actions"><button class="btn btn-primary btn-sm" onclick="savePrompts()">保存</button></div>
-</div>
-
-<!-- ASR -->
-<div class="panel">
-  <div class="panel-header"><h3>🎙 ASR 配置</h3></div>
-  <div class="field"><label>App ID</label><div class="input-wrap"><input id="asrAppId"></div></div>
-  <div class="field"><label>Access Token</label><div class="input-wrap"><input id="asrToken" type="password"></div></div>
-  <div class="field"><label>Secret Key</label><div class="input-wrap"><input id="asrSecret" type="password"></div></div>
-  <div class="field"><label>Resource ID</label><div class="input-wrap"><input id="asrResId"></div></div>
-  <div class="actions"><button class="btn btn-primary btn-sm" onclick="saveASR()">保存</button></div>
-</div>
-
-<!-- 处理参数 -->
-<div class="panel">
-  <div class="panel-header"><h3>⏱ 处理参数</h3></div>
-  <div class="field"><label>每条间隔 (ms)</label><div class="input-wrap"><input id="delayMs" type="number" min="0" max="60000" step="500"></div></div>
-  <div class="field"><label>重试上限</label><div class="input-wrap"><input id="retryMax" type="number" min="1" max="10"></div></div>
-  <div class="actions"><button class="btn btn-primary btn-sm" onclick="saveDelay()">保存</button></div>
-</div>
-
-<!-- 数据迁移 -->
-<div class="panel">
-  <div class="panel-header"><h3>📦 数据迁移 (v1 → v2)</h3></div>
-  <p style="font-size:12px;color:var(--text-dim);margin-bottom:10px">将旧格式索引数据迁移到 SQLite 全文搜索索引。旧文件保留不动，可重复执行。</p>
-  <div class="actions">
-    <button class="btn btn-primary btn-sm" id="migrateBtn" onclick="doMigrate()">开始迁移</button>
-    <span id="migrateMsg" style="font-size:11px;color:var(--text-dim);margin-left:8px"></span>
-  </div>
-</div>
-
-</div>
 </div>
 
 <script>
-(function(){var t=localStorage.getItem("theme")||"dark";document.documentElement.setAttribute("data-theme",t);document.getElementById("themeBtn").textContent=t==="light"?"☾":"☀"})();
-function toggleTheme(){var e=document.documentElement,c=e.getAttribute("data-theme")==="light"?"dark":"light";e.setAttribute("data-theme",c);localStorage.setItem("theme",c);document.getElementById("themeBtn").textContent=c==="light"?"☾":"☀"}
-
-function fj(url,opts){return fetch(url,opts||{}).then(function(r){if(!r.ok)throw Error('HTTP '+r.status);return r.json()})}
-function toast(msg,ok){var t=document.createElement('div');t.className='toast '+(ok?'toast-ok':'toast-err');t.textContent=msg;document.body.appendChild(t);setTimeout(function(){t.remove()},2200)}
+(function(){
+  var t=localStorage.getItem("theme")||"dark";
+  document.documentElement.setAttribute("data-theme",t);
+  document.getElementById("themeBtn").textContent=t==="light"?"☾":"☀";
+})();
+function toggleTheme(){
+  var e=document.documentElement;
+  var c=e.getAttribute("data-theme")==="light"?"dark":"light";
+  e.setAttribute("data-theme",c);
+  localStorage.setItem("theme",c);
+  document.getElementById("themeBtn").textContent=c==="light"?"☾":"☀";
+}
+function fj(url,opts){return fetch(url,opts||{}).then(function(r){if(!r.ok)throw Error("HTTP "+r.status);return r.json()})}
+function toast(msg,ok){var t=document.createElement("div");t.className="toast "+(ok?"toast-ok":"toast-err");t.textContent=msg;document.body.appendChild(t);setTimeout(function(){t.remove()},2200)}
+function esc(s){return String(s||"").replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]})}
+function num(id,def){var v=parseFloat(document.getElementById(id).value);return Number.isFinite(v)?v:def}
+function intNum(id,def){var v=parseInt(document.getElementById(id).value,10);return Number.isFinite(v)?v:def}
 
 function loadConfig(){
-  fj('/api/config').then(function(c){
-    var v=c.vlm||{},a=c.asr||{};
-    document.getElementById('vlmKey').value=v.api_key||'';document.getElementById('vlmModel').value=v.model||'';
-    document.getElementById('vlmUrl').value=v.base_url||'';document.getElementById('vlmTemp').value=v.temperature||0.1;
-    document.getElementById('vlmTokens').value=v.max_tokens||1200;
-    document.getElementById('prompt1').value=v.prompt_stage1||'';document.getElementById('prompt2').value=v.prompt_stage2||'';
-    document.getElementById('asrAppId').value=a.app_id||'';document.getElementById('asrToken').value=a.access_token||'';
-    document.getElementById('asrSecret').value=a.secret_key||'';document.getElementById('asrResId').value=a.resource_id||'';
-    document.getElementById('delayMs').value=c.delay_between_items_ms||2000;document.getElementById('retryMax').value=c.retry_max||3;
-    document.getElementById('outputRoot').value=c.output_root||'';
-    document.getElementById('autoScanEnabled').value=c.auto_scan_enabled?'1':'0';
-    document.getElementById('autoScanInterval').value=c.auto_scan_interval_minutes||30;
-    renderRoots(c.source_roots||[])
-  })
+  fj("/api/config").then(function(c){
+    var v=c.vlm||{},a=c.asr||{},e=c.embedding||{};
+    document.getElementById("vlmKey").value=v.api_key||"";
+    document.getElementById("vlmModel").value=v.model||"";
+    document.getElementById("vlmUrl").value=v.base_url||"";
+    document.getElementById("vlmTemp").value=v.temperature||0.1;
+    document.getElementById("vlmTokens").value=v.max_tokens||1200;
+    document.getElementById("prompt1").value=v.prompt_stage1||"";
+    document.getElementById("prompt2").value=v.prompt_stage2||"";
+    document.getElementById("asrAppId").value=a.app_id||"";
+    document.getElementById("asrToken").value=a.access_token||"";
+    document.getElementById("asrSecret").value=a.secret_key||"";
+    document.getElementById("asrResId").value=a.resource_id||"";
+    document.getElementById("embEnabled").value=e.enabled?"1":"0";
+    document.getElementById("embKey").value=e.api_key||"";
+    document.getElementById("embModel").value=e.model||"BAAI/bge-m3";
+    document.getElementById("embUrl").value=e.base_url||"https://api.siliconflow.cn/v1";
+    document.getElementById("embTimeout").value=e.timeout_sec||60;
+    document.getElementById("embTopK").value=e.query_top_k||80;
+    document.getElementById("embThreshold").value=e.similarity_threshold==null?0.28:e.similarity_threshold;
+    document.getElementById("delayMs").value=c.delay_between_items_ms||2000;
+    document.getElementById("outputRoot").value=c.output_root||"";
+    document.getElementById("autoScanEnabled").value=c.auto_scan_enabled?"1":"0";
+    document.getElementById("autoScanInterval").value=c.auto_scan_interval_minutes||30;
+    renderRoots(c.source_roots||[]);
+    refreshEmbeddingStatus();
+  }).catch(function(){toast("配置加载失败",false)})
 }
 function renderRoots(roots){
-  var h='';roots.forEach(function(r,i){h+='<div class="path-row"><input value="'+r+'" class="srcRoot" data-idx="'+i+'"><button class="btn-del" onclick="delRoot(this)">✕</button></div>'});
-  document.getElementById('sourceRoots').innerHTML=h
+  var h="";
+  roots.forEach(function(r,i){h+='<div class="path-row"><input value="'+esc(r)+'" class="srcRoot" data-idx="'+i+'"><button class="btn-del" onclick="delRoot(this)">删除</button></div>'});
+  document.getElementById("sourceRoots").innerHTML=h;
 }
-function addRoot(){var c=document.getElementById('sourceRoots');var d=document.createElement('div');d.className='path-row';d.innerHTML='<input value="" class="srcRoot"><button class="btn-del" onclick="delRoot(this)">✕</button>';c.appendChild(d)}
+function addRoot(){var c=document.getElementById("sourceRoots");var d=document.createElement("div");d.className="path-row";d.innerHTML='<input value="" class="srcRoot"><button class="btn-del" onclick="delRoot(this)">删除</button>';c.appendChild(d)}
 function delRoot(el){el.parentElement.remove()}
-function getRoots(){var r=[];document.querySelectorAll('.srcRoot').forEach(function(i){var v=i.value.trim();if(v)r.push(v)});return r}
+function getRoots(){var r=[];document.querySelectorAll(".srcRoot").forEach(function(i){var v=i.value.trim();if(v)r.push(v)});return r}
 
-function saveVLM(){fj('/api/config/vlm',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({api_key:document.getElementById('vlmKey').value,model:document.getElementById('vlmModel').value,base_url:document.getElementById('vlmUrl').value,temperature:parseFloat(document.getElementById('vlmTemp').value)||0.1,max_tokens:parseInt(document.getElementById('vlmTokens').value)||1200})}).then(function(){toast('VLM 已保存',true)}).catch(function(){toast('保存失败',false)})}
-function savePrompts(){fj('/api/config/vlm',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt_stage1:document.getElementById('prompt1').value,prompt_stage2:document.getElementById('prompt2').value})}).then(function(){toast('提示词已保存',true)}).catch(function(){toast('保存失败',false)})}
-function saveASR(){fj('/api/config/asr',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({app_id:document.getElementById('asrAppId').value,access_token:document.getElementById('asrToken').value,secret_key:document.getElementById('asrSecret').value,resource_id:document.getElementById('asrResId').value})}).then(function(){toast('ASR 已保存',true)}).catch(function(){toast('保存失败',false)})}
-function savePaths(){fj('/api/config/paths',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({source_roots:getRoots(),output_root:document.getElementById('outputRoot').value})}).then(function(){toast('路径已保存',true)}).catch(function(){toast('保存失败',false)})}
-function saveScan(){fj('/api/config/scan',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({auto_scan_enabled:document.getElementById('autoScanEnabled').value==='1',auto_scan_interval_minutes:parseInt(document.getElementById('autoScanInterval').value)||30})}).then(function(){toast('扫描设置已保存',true)}).catch(function(){toast('保存失败',false)})}
-function saveDelay(){fj('/api/config/delay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({delay_ms:parseInt(document.getElementById('delayMs').value)||2000})}).then(function(){toast('间隔已保存',true)}).catch(function(){toast('保存失败',false)})}
-
-function doMigrate(){
-  var btn=document.getElementById('migrateBtn'),msg=document.getElementById('migrateMsg');
-  btn.disabled=true;btn.textContent='⏳ 迁移中…';msg.textContent='';
-  fetch('/api/migrate/start',{method:'POST'}).then(function(r){return r.json()}).then(function(d){
-    msg.textContent='✅ '+d.message;
-    var poll=setInterval(function(){
-      fetch('/api/migrate/status').then(function(r){return r.json()}).then(function(s){
-        if(!s.running){clearInterval(poll);msg.textContent='✅ 迁移完成!';btn.disabled=false;btn.textContent='开始迁移'}
-      })
-    },3000)
-  }).catch(function(){msg.textContent='❌ 启动失败';btn.disabled=false;btn.textContent='开始迁移'})
+function saveVLM(){
+  fj("/api/config/vlm",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+    api_key:document.getElementById("vlmKey").value,
+    model:document.getElementById("vlmModel").value,
+    base_url:document.getElementById("vlmUrl").value,
+    temperature:num("vlmTemp",0.1),
+    max_tokens:intNum("vlmTokens",1200)
+  })}).then(function(){toast("VLM 已保存",true)}).catch(function(){toast("保存失败",false)})
 }
-loadConfig()
+function savePrompts(){
+  fj("/api/config/vlm",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+    prompt_stage1:document.getElementById("prompt1").value,
+    prompt_stage2:document.getElementById("prompt2").value
+  })}).then(function(){toast("提示词已保存",true)}).catch(function(){toast("保存失败",false)})
+}
+function saveASR(){
+  fj("/api/config/asr",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+    app_id:document.getElementById("asrAppId").value,
+    access_token:document.getElementById("asrToken").value,
+    secret_key:document.getElementById("asrSecret").value,
+    resource_id:document.getElementById("asrResId").value
+  })}).then(function(){toast("ASR 已保存",true)}).catch(function(){toast("保存失败",false)})
+}
+function saveEmbedding(){
+  fj("/api/config/embedding",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+    enabled:document.getElementById("embEnabled").value==="1",
+    api_key:document.getElementById("embKey").value,
+    model:document.getElementById("embModel").value,
+    base_url:document.getElementById("embUrl").value,
+    timeout_sec:intNum("embTimeout",60),
+    query_top_k:intNum("embTopK",80),
+    similarity_threshold:num("embThreshold",0.28)
+  })}).then(function(){toast("向量配置已保存",true)}).catch(function(){toast("保存失败",false)})
+}
+function savePaths(){
+  fj("/api/config/paths",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+    source_roots:getRoots(),
+    output_root:document.getElementById("outputRoot").value
+  })}).then(function(){toast("路径已保存",true)}).catch(function(){toast("保存失败",false)})
+}
+function saveScan(){
+  fj("/api/config/scan",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+    auto_scan_enabled:document.getElementById("autoScanEnabled").value==="1",
+    auto_scan_interval_minutes:intNum("autoScanInterval",30)
+  })}).then(function(){toast("扫描设置已保存",true)}).catch(function(){toast("保存失败",false)})
+}
+function saveDelay(){
+  fj("/api/config/delay",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+    delay_ms:intNum("delayMs",2000)
+  })}).then(function(){toast("处理参数已保存",true)}).catch(function(){toast("保存失败",false)})
+}
+function startEmbedding(){
+  var btn=document.getElementById("embedBtn"),msg=document.getElementById("embedMsg");
+  btn.disabled=true;msg.textContent="已发送补建请求，等待 worker 执行...";
+  fj("/api/embedding/start",{method:"POST"}).then(function(){
+    toast("已开始补建向量",true);
+    pollEmbedding();
+  }).catch(function(){msg.textContent="启动失败";btn.disabled=false;toast("启动失败",false)})
+}
+function refreshEmbeddingStatus(){fj("/api/embedding/status").then(function(s){setEmbeddingStatus(!!s.running)}).catch(function(){})}
+function pollEmbedding(){
+  setEmbeddingStatus(true);
+  var timer=setInterval(function(){
+    fj("/api/embedding/status").then(function(s){
+      if(!s.running){clearInterval(timer);setEmbeddingStatus(false);toast("向量补建任务已被 worker 接收",true)}
+    }).catch(function(){clearInterval(timer);setEmbeddingStatus(false)})
+  },3000);
+}
+function setEmbeddingStatus(running){
+  var btn=document.getElementById("embedBtn"),msg=document.getElementById("embedMsg");
+  btn.disabled=running;
+  msg.textContent=running?"补建请求等待 worker 接收中":"";
+}
+function doMigrate(){
+  var btn=document.getElementById("migrateBtn"),msg=document.getElementById("migrateMsg");
+  btn.disabled=true;msg.textContent="迁移请求已发送...";
+  fj("/api/migrate/start",{method:"POST"}).then(function(){
+    var poll=setInterval(function(){
+      fj("/api/migrate/status").then(function(s){
+        if(!s.running){clearInterval(poll);msg.textContent="迁移完成";btn.disabled=false}
+      }).catch(function(){clearInterval(poll);msg.textContent="状态检查失败";btn.disabled=false})
+    },3000);
+  }).catch(function(){msg.textContent="启动失败";btn.disabled=false})
+}
+function startEmbedding(){
+  var btn=document.getElementById("embedBtn"),msg=document.getElementById("embedMsg");
+  btn.disabled=true;
+  msg.textContent="已发送补建请求，等待 worker 执行...";
+  fj("/api/embedding/start",{method:"POST"}).then(function(){
+    toast("已开始补建向量",true);
+    pollEmbedding();
+  }).catch(function(){
+    msg.textContent="启动失败";
+    btn.disabled=false;
+    toast("启动失败",false);
+  });
+}
+function refreshEmbeddingStatus(){
+  return fj("/api/embedding/stats").then(function(s){
+    renderEmbeddingStats(s);
+    return s;
+  }).catch(function(){
+    var state=document.getElementById("embedState");
+    state.className="embed-state err";
+    state.textContent="向量状态读取失败";
+  });
+}
+function pollEmbedding(){
+  refreshEmbeddingStatus();
+  var timer=setInterval(function(){
+    refreshEmbeddingStatus().then(function(s){
+      if(!s || (!s.running && !s.pending_signal)){
+        clearInterval(timer);
+        toast("向量状态已更新",true);
+      }
+    });
+  },3000);
+}
+function renderEmbeddingStats(s){
+  var btn=document.getElementById("embedBtn"),msg=document.getElementById("embedMsg");
+  var state=document.getElementById("embedState");
+  var total=s.total_items||0,done=s.embedded_items||0,missing=s.missing_items||0;
+  var pct=total?Math.round(done*100/total):0;
+  document.getElementById("embTotal").textContent=total;
+  document.getElementById("embDone").textContent=done;
+  document.getElementById("embMissing").textContent=missing;
+  document.getElementById("embProgress").textContent=pct+"%";
+  btn.disabled=!!s.running;
+  if(!s.db_exists){
+    state.className="embed-state warn";
+    state.textContent="尚未建立素材数据库，请先扫描/处理素材";
+    msg.textContent="";
+  }else if(s.running){
+    state.className="embed-state warn";
+    state.textContent="向量补建中：" + (s.progress_done||done) + "/" + (s.progress_total||total) + (s.current_file ? "，当前：" + s.current_file : "");
+    msg.textContent="请等待 worker 完成";
+  }else if(total>0 && missing===0){
+    state.className="embed-state ok";
+    state.textContent="已完成：全部素材都已有向量";
+    msg.textContent="";
+  }else if(total>0){
+    state.className="embed-state warn";
+    state.textContent="未完成：还有 " + missing + " 条素材没有向量";
+    msg.textContent="可点击补建全部素材向量";
+  }else{
+    state.className="embed-state warn";
+    state.textContent="数据库中暂无素材记录";
+    msg.textContent="";
+  }
+  if(s.error){
+    state.className="embed-state err";
+    state.textContent="向量统计错误：" + s.error;
+  }
+}
+loadConfig();
 </script>
 </body>
 </html>
